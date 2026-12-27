@@ -66,9 +66,9 @@ async function onToolbar(item: { action?: import('../types').Action }) {
   if (item.action) await postAction({ ...item.action, sessionId: props.session.id })
 }
 
-async function send(text: string, files: Upload[], now: boolean) {
+async function send(text: string, files: Upload[]) {
   await postAction({
-    kind: now ? 'send-now' : 'send',
+    kind: 'send',
     sessionId: props.session.id,
     text,
     files,

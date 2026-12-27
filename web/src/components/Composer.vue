@@ -10,7 +10,7 @@ const props = defineProps<{
   sessionId: string
 }>()
 
-const emit = defineEmits<{ send: [text: string, files: Upload[], now: boolean] }>()
+const emit = defineEmits<{ send: [text: string, files: Upload[]] }>()
 
 const text = ref('')
 const files = ref<Upload[]>([])
@@ -35,10 +35,10 @@ function pick(s: InputSkill) {
   showSuggest.value = false
 }
 
-function submit(now = false) {
+function submit() {
   const t = text.value.trim()
   if (!t && !files.value.length) return
-  emit('send', t, files.value, now)
+  emit('send', t, files.value)
   text.value = ''
   files.value = []
 }
@@ -129,15 +129,6 @@ async function onPickFile(ev: Event) {
         @keydown="onKeydown"
         @focus="slash && (showSuggest = true)"
       />
-      <button
-        v-if="isClaude"
-        class="send-now"
-        title="立即发送（打断当前回合）"
-        :disabled="!text.trim() && !files.length"
-        @click="submit(true)"
-      >
-        立即
-      </button>
       <button class="send-btn" :disabled="!text.trim() && !files.length" @click="submit()">发送</button>
     </div>
   </div>
@@ -241,20 +232,6 @@ async function onPickFile(ev: Event) {
 
 .composer input:focus {
   border-color: var(--accent-dim);
-}
-
-.send-now {
-  flex: none;
-  padding: 9px 12px;
-  border-radius: 8px;
-  background: #4a3b1e;
-  border: 1px solid #8a6d2f;
-  color: #e8b34b;
-  font-size: 14px;
-}
-
-.send-now:disabled {
-  opacity: 0.4;
 }
 
 .send-btn {

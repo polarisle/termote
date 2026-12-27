@@ -41,7 +41,6 @@ export interface QuestionAnswer {
 export interface Action {
   kind:
     | 'send'
-    | 'send-now'
     | 'key'
     | 'cd'
     | 'focus'

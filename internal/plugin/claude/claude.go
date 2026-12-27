@@ -31,9 +31,6 @@ var keySeqs = map[string]string{
 	"6": "6", "7": "7", "8": "8", "9": "9",
 }
 
-// sendNowSeq 是 kitty 键盘协议的 ctrl+enter（Claude 的“立即发送”）。
-const sendNowSeq = "\x1b[13;5u"
-
 type parsedCache struct {
 	version string
 	msgs    []contract.ChatMessage
@@ -207,22 +204,6 @@ func (p *Plugin) Exec(ctx context.Context, s *plugin.SessionInfo, a contract.Act
 			return p.API.SendText(ctx, s.ID, "\r")
 		}
 		return nil
-	case "send-now":
-		full := a.Text
-		for _, f := range a.Files {
-			if full != "" {
-				full += "\n"
-			}
-			full += "Attached file: " + attach.Path(s.ID, attach.Upload{UploadID: f.UploadID, Name: f.Name})
-		}
-		if full == "" || strings.ContainsAny(full, "\x00\x1b") {
-			return fmt.Errorf("消息内容不合法")
-		}
-		if err := p.API.SendText(ctx, s.ID, "\x1b[200~"+full+"\x1b[201~"); err != nil {
-			return err
-		}
-		time.Sleep(pasteSettle)
-		return p.API.SendText(ctx, s.ID, sendNowSeq)
 	case "key":
 		seq, ok := keySeqs[a.Key]
 		if !ok {
