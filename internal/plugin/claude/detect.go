@@ -37,7 +37,7 @@ func ForegroundClaude(ctx context.Context, tty string) (*Process, error) {
 }
 
 // PsForeground 一次 ps 调用找出多个 tty 上前台进程组里的 claude
-//（覆盖 caffeinate 等包装器启动的情况，jobName 看不到 claude）。
+// （覆盖 caffeinate 等包装器启动的情况，jobName 看不到 claude）。
 func PsForeground(ctx context.Context, ttys []string) map[string]*Process {
 	var names []string
 	byName := map[string]string{}

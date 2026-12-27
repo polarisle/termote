@@ -174,7 +174,95 @@ func (s *Server) handleTaskOutput(w http.ResponseWriter, r *http.Request) {
 	}
 	buf := make([]byte, info.Size()-start)
 	_, _ = f.ReadAt(buf, start)
-	writeJSON(w, http.StatusOK, map[string]any{"text": string(buf), "size": info.Size()})
+	text := string(buf)
+	// 从文件中部截断时首行是半行：丢掉，并保证行边界检测正确。
+	if start > 0 {
+		if i := strings.IndexByte(text, '\n'); i >= 0 {
+			text = text[i+1:]
+		}
+	}
+	// agent 的输出文件是 JSONL transcript，摘要成可读文本。
+	if isJSONL(text) {
+		text = summarizeAgentJSONL(text)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"text": text, "size": info.Size()})
+}
+
+func isJSONL(text string) bool {
+	for _, l := range strings.Split(text, "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			return strings.HasPrefix(l, "{")
+		}
+	}
+	return false
+}
+
+// summarizeAgentJSONL 把 subagent 的 transcript 摘要成角色流水，
+// 保留末尾若干条、每条限量，供面板直接显示。
+func summarizeAgentJSONL(text string) string {
+	type row struct{ role, body string }
+	var rows []row
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		var r map[string]any
+		if json.Unmarshal([]byte(line), &r) != nil {
+			continue
+		}
+		m, _ := r["message"].(map[string]any)
+		if m == nil {
+			continue
+		}
+		role, _ := m["role"].(string)
+		var parts []string
+		switch c := m["content"].(type) {
+		case string:
+			parts = append(parts, c)
+		case []any:
+			for _, raw := range c {
+				b, _ := raw.(map[string]any)
+				if b == nil {
+					continue
+				}
+				switch b["type"] {
+				case "text":
+					t, _ := b["text"].(string)
+					parts = append(parts, t)
+				case "tool_use":
+					n, _ := b["name"].(string)
+					parts = append(parts, "["+n+"]")
+				case "tool_result":
+					t, _ := b["content"].(string)
+					parts = append(parts, "→ "+t)
+				}
+			}
+		}
+		body := strings.Join(parts, " ")
+		body = strings.Join(strings.Fields(body), " ")
+		if body == "" {
+			continue
+		}
+		if len(body) > 220 {
+			body = body[:220] + "…"
+		}
+		if role == "" {
+			role = "?"
+		}
+		rows = append(rows, row{role, body})
+	}
+	if len(rows) > 40 {
+		rows = rows[len(rows)-40:]
+	}
+	var b strings.Builder
+	for _, r := range rows {
+		b.WriteString(r.role)
+		b.WriteString(": ")
+		b.WriteString(r.body)
+		b.WriteString("\n")
+	}
+	return b.String()
 }
 
 // ── 动作执行 ─────────────────────────────────────────────────────────────────

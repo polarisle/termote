@@ -20,10 +20,10 @@ import (
 )
 
 const (
-	screenLines  = 600    // 屏幕加滚动回看取多少行
-	maxText      = 64000  // 屏幕文本上限，与 afkterm 一致
-	maxDirLinks  = 60     // linkify 上限
-	linkScanLine = 200    // 只扫描屏幕末尾若干行
+	screenLines  = 600   // 屏幕加滚动回看取多少行
+	maxText      = 64000 // 屏幕文本上限，与 afkterm 一致
+	maxDirLinks  = 60    // linkify 上限
+	linkScanLine = 200   // 只扫描屏幕末尾若干行
 )
 
 // keySeqs 与 afkterm 的键映射一致。
@@ -38,7 +38,7 @@ var keySeqs = map[string]string{
 	"down":      "\x1b[B",
 	"right":     "\x1b[C",
 	"left":      "\x1b[D",
-	"1": "1", "2": "2", "3": "3", "4": "4", "5": "5",
+	"1":         "1", "2": "2", "3": "3", "4": "4", "5": "5",
 	"6": "6", "7": "7", "8": "8", "9": "9",
 }
 

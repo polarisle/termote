@@ -18,9 +18,9 @@ import (
 )
 
 const (
-	maxSkillFiles   = 1600
-	maxSkills       = 1000
-	skillCacheTTL   = 30 * time.Second
+	maxSkillFiles = 1600
+	maxSkills     = 1000
+	skillCacheTTL = 30 * time.Second
 )
 
 type frontmatter struct {

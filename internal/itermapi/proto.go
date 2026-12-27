@@ -213,7 +213,7 @@ const screenUpdateNotificationType = 2
 const softEOL = 2
 
 type bufferLine struct {
-	text        string
+	text         string
 	continuation int32
 }
 
@@ -292,10 +292,10 @@ type apiTab struct {
 }
 
 type apiWindow struct {
-	Tabs         []apiTab
-	WindowID     string
-	Number       int32
-	SelectedTab  string
+	Tabs        []apiTab
+	WindowID    string
+	Number      int32
+	SelectedTab string
 }
 
 func parseListSessions(sub []byte) ([]apiWindow, error) {

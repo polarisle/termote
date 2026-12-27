@@ -108,8 +108,8 @@ type ChatMessage struct {
 	ID     string `json:"id"`
 	Role   string `json:"role"` // user | assistant | tool
 	Text   string `json:"text"`
-	Name   string `json:"name,omitempty"`    // 工具名
-	Status string `json:"status,omitempty"`  // pending | completed | error
+	Name   string `json:"name,omitempty"`   // 工具名
+	Status string `json:"status,omitempty"` // pending | completed | error
 	Result string `json:"result,omitempty"` // 工具结果
 }
 
@@ -131,8 +131,8 @@ type ChatPrompt struct {
 // BackgroundTask 是一个后台任务（shell 或 agent），来自 transcript。
 type BackgroundTask struct {
 	ID     string `json:"id"`
-	Kind   string `json:"kind"` // shell | agent
-	Name   string `json:"name"` // shell: 命令；agent: description
+	Kind   string `json:"kind"`   // shell | agent
+	Name   string `json:"name"`   // shell: 命令；agent: description
 	Status string `json:"status"` // running | completed | error
 	Result string `json:"result,omitempty"`
 	// OutputPath 是后台 shell 的输出文件（Claude Code 写盘），面板实时读。
@@ -141,11 +141,11 @@ type BackgroundTask struct {
 
 // ChatView 是 kind=chat 的视图数据。
 type ChatView struct {
-	Source   string      `json:"source"` // transcript | screen
+	Source   string        `json:"source"` // transcript | screen
 	Messages []ChatMessage `json:"messages"`
-	Working  bool        `json:"working"`
-	Mode     string      `json:"mode,omitempty"`
-	Prompt   *ChatPrompt `json:"prompt,omitempty"`
+	Working  bool          `json:"working"`
+	Mode     string        `json:"mode,omitempty"`
+	Prompt   *ChatPrompt   `json:"prompt,omitempty"`
 	// Question 是 AskUserQuestion 对话框（比 Prompt 完整：tabs/多选/自由输入）。
 	Question *Question `json:"question,omitempty"`
 	// Menu 表示屏幕上有方向键菜单（未能解析为按钮）。
@@ -195,7 +195,7 @@ type QuestionReviewAnswer struct {
 
 type QuestionReview struct {
 	Answers []QuestionReviewAnswer `json:"answers"`
-	Message string                  `json:"message"`
+	Message string                 `json:"message"`
 }
 
 type QuestionChatRow struct {
@@ -204,12 +204,12 @@ type QuestionChatRow struct {
 
 // Question 是 Claude Code 的 AskUserQuestion 对话框完整状态。
 type Question struct {
-	Tabs       []QuestionTab   `json:"tabs"`
-	SubmitTab  bool            `json:"submitTab"`
-	Prompt     string          `json:"prompt"`
-	MultiSelect bool           `json:"multiSelect"`
-	Options    []QuestionOption `json:"options"`
-	Other      *QuestionOther  `json:"other,omitempty"`
+	Tabs        []QuestionTab    `json:"tabs"`
+	SubmitTab   bool             `json:"submitTab"`
+	Prompt      string           `json:"prompt"`
+	MultiSelect bool             `json:"multiSelect"`
+	Options     []QuestionOption `json:"options"`
+	Other       *QuestionOther   `json:"other,omitempty"`
 	// Submit 是多选问题的动作行："Submit" 或 "Next"。
 	Submit string           `json:"submit,omitempty"`
 	Chat   *QuestionChatRow `json:"chat,omitempty"`
@@ -236,9 +236,9 @@ type ContextUse struct {
 
 // LiveViewData 是 live 推送的核心载荷：插件声明可用呈现 + 各视图数据 + 工具条。
 type LiveViewData struct {
-	Plugin string `json:"plugin"`
+	Plugin string   `json:"plugin"`
 	Views  []string `json:"views"` // 可用呈现，如 ["terminal"] 或 ["chat","terminal"]
-	View   string `json:"view"`    // 默认呈现
+	View   string   `json:"view"`  // 默认呈现
 
 	Terminal *TerminalView `json:"terminal,omitempty"`
 	// Chat 是 kind=chat 的数据（claude 插件）。

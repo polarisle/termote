@@ -2,8 +2,15 @@
 package claude
 
 import (
+	"bufio"
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -45,8 +52,8 @@ type Plugin struct {
 	cacheMu sync.Mutex
 	cache   map[string]parsedCache // transcript 路径 → 解析缓存
 
-	modeMu  sync.Mutex
-	modes   map[string]string // 会话 → 最后解析到的模式（状态行被盖住时沿用）
+	modeMu sync.Mutex
+	modes  map[string]string // 会话 → 最后解析到的模式（状态行被盖住时沿用）
 }
 
 func New(api *itermapi.Client) *Plugin {
@@ -54,6 +61,120 @@ func New(api *itermapi.Client) *Plugin {
 }
 
 func (p *Plugin) ID() string { return "claude-code" }
+
+// bindAgentOutputs 给 agent 任务接上实时输出文件（运行中可流式读，完成后可回看）。
+// agent 的输出在 /private/tmp/claude-*/<项目目录>/<会话>/tasks/<id>.output
+// （JSONL transcript）；按"首条 user 消息包含任务描述"匹配，匹配不上时
+// 退而取最新的未绑定 agent 文件。
+func bindAgentOutputs(transcriptPath string, tasks []contract.BackgroundTask) {
+	var pending []*contract.BackgroundTask
+	for i := range tasks {
+		if tasks[i].Kind == "agent" && tasks[i].OutputPath == "" {
+			pending = append(pending, &tasks[i])
+		}
+	}
+	if len(pending) == 0 {
+		return
+	}
+	dir := filepath.Dir(transcriptPath)
+	project := filepath.Base(dir)
+	sid := strings.TrimSuffix(filepath.Base(transcriptPath), ".jsonl")
+	matches, _ := filepath.Glob("/private/tmp/claude-*/" + project + "/" + sid + "/tasks/*.output")
+	type candidate struct {
+		path string
+		desc string
+		mod  time.Time
+	}
+	var cands []candidate
+	for _, m := range matches {
+		info, err := os.Stat(m)
+		if err != nil {
+			continue
+		}
+		desc := firstUserSummary(m)
+		if desc != "" {
+			cands = append(cands, candidate{path: m, desc: desc, mod: info.ModTime()})
+		}
+	}
+	for _, c := range cands {
+		for _, t := range pending {
+			if t.OutputPath != "" {
+				continue
+			}
+			name := t.Name
+			if len(name) > 60 {
+				name = name[:60]
+			}
+			if strings.Contains(c.desc, name) || strings.Contains(name, c.desc) {
+				t.OutputPath = c.path
+			}
+		}
+	}
+	// 没匹配上的：最新的文件给最新的待绑定任务。
+	sort.Slice(cands, func(i, j int) bool { return cands[i].mod.Before(cands[j].mod) })
+	for _, t := range pending {
+		if t.OutputPath != "" {
+			continue
+		}
+		for i := len(cands) - 1; i >= 0; i-- {
+			c := cands[i]
+			claimed := false
+			for _, o := range pending {
+				if o.OutputPath == c.path {
+					claimed = true
+					break
+				}
+			}
+			if !claimed {
+				t.OutputPath = c.path
+				break
+			}
+		}
+	}
+}
+
+// firstUserSummary 读 agent JSONL 的首条 user 文本（即任务描述）。
+func firstUserSummary(path string) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	scanner := bufio.NewScanner(io.LimitReader(f, 256*1024))
+	for scanner.Scan() {
+		line := bytes.TrimSpace(scanner.Bytes())
+		if len(line) == 0 || line[0] != '{' {
+			return "" // 不是 agent JSONL（是 shell 输出）
+		}
+		var r struct {
+			Type    string `json:"type"`
+			Message *struct {
+				Role    string          `json:"role"`
+				Content json.RawMessage `json:"content"`
+			} `json:"message"`
+		}
+		if json.Unmarshal(line, &r) != nil || r.Type != "user" || r.Message == nil {
+			continue
+		}
+		var s string
+		if json.Unmarshal(r.Message.Content, &s) == nil {
+			return s
+		}
+		var blocks []struct {
+			Type string `json:"type"`
+			Text string `json:"text"`
+		}
+		if json.Unmarshal(r.Message.Content, &blocks) == nil {
+			for _, b := range blocks {
+				if b.Type == "text" && b.Text != "" {
+					return b.Text
+				}
+			}
+		}
+		return ""
+	}
+	return ""
+}
 
 // WatchTarget 返回该会话的 transcript 路径（live hub 用 fsnotify 监听它，
 // 文件一变就刷新聊天视图，比等屏幕重绘更快）。带超时防 ps 挂起拖死 tick。
@@ -143,6 +264,7 @@ func (p *Plugin) View(ctx context.Context, s *plugin.SessionInfo) (*contract.Liv
 				chat.Context = cached.ctx
 				chat.Model = cached.model
 				chat.Tasks = cached.tasks
+				bindAgentOutputs(path, chat.Tasks)
 				if len(cached.msgs) >= maxMessages {
 					chat.Notice = "仅显示最近的对话历史。"
 				}
