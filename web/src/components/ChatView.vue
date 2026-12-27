@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import MarkdownIt from 'markdown-it'
-import type { ChatView as ChatViewData, QuestionAnswer } from '../types'
+import type { ChatMessage, ChatView as ChatViewData, QuestionAnswer } from '../types'
+import { escapeHtml, highlightLines, langForPath } from '../highlight'
+import 'highlight.js/styles/github-dark.css'
 
 const props = defineProps<{ view: ChatViewData }>()
 const emit = defineEmits<{ option: [key: string]; answer: [prompt: string, answer: QuestionAnswer] }>()
@@ -22,6 +24,59 @@ function toggle(id: string) {
   if (s.has(id)) s.delete(id)
   else s.add(id)
   expanded.value = s
+}
+
+// ── 工具调用结构化渲染 ───────────────────────────────────────────────────────
+
+interface DiffLine {
+  html: string
+  kind: 'del' | 'add' | 'ctx'
+}
+
+interface ToolShape {
+  kind: 'diff' | 'code' | 'bash' | 'json'
+  file?: string
+  lang: string
+  diff?: DiffLine[]
+  codeLines?: string[]
+}
+
+/** 解析工具输入，决定高亮呈现：Edit→diff，Write→代码，Bash→命令，其余→JSON。 */
+function toolShape(m: ChatMessage): ToolShape | null {
+  let input: Record<string, unknown>
+  try {
+    input = JSON.parse(m.text)
+  } catch {
+    return null
+  }
+  if (typeof input !== 'object' || input === null) return null
+  const file = typeof input.file_path === 'string' ? input.file_path : ''
+  const oldStr = typeof input.old_string === 'string' ? input.old_string : ''
+  const newStr = typeof input.new_string === 'string' ? input.new_string : ''
+  if (m.name === 'Edit' && (oldStr || newStr)) {
+    const lang = langForPath(file)
+    const diff: DiffLine[] = []
+    for (const l of highlightLines(oldStr, lang)) diff.push({ html: l, kind: 'del' })
+    for (const l of highlightLines(newStr, lang)) diff.push({ html: l, kind: 'add' })
+    return { kind: 'diff', file, lang, diff }
+  }
+  const content = typeof input.content === 'string' ? input.content : ''
+  if (m.name === 'Write' && content) {
+    return { kind: 'code', file, lang: langForPath(file), codeLines: highlightLines(content, langForPath(file)) }
+  }
+  const command = typeof input.command === 'string' ? input.command : ''
+  if (command && (m.name === 'Bash' || m.name === 'Output')) {
+    return { kind: 'bash', lang: 'bash', codeLines: highlightLines(command, 'bash') }
+  }
+  return null
+}
+
+function shortPath(p: string): string {
+  return p.replace(/^\/Users\/[^/]+/, '~')
+}
+
+function fallbackJson(m: ChatMessage): string {
+  return escapeHtml(m.text)
 }
 
 // 新消息到达时滚到底部（用户已滚上去阅读时不打扰）。
@@ -69,7 +124,7 @@ function ans(a: QuestionAnswer) {
         <!-- 助手消息：Markdown 渲染 -->
         <div v-else-if="m.role === 'assistant'" class="assistant-text md" v-html="render(m.text)"></div>
 
-        <!-- 工具调用：紧凑一行，点击展开 -->
+        <!-- 工具调用：紧凑一行，点击展开（Edit/Write/Bash 有代码高亮） -->
         <button v-else class="tool-row" :class="m.status" @click="toggle(m.id)">
           <span class="tool-icon">{{
             m.status === 'error' ? '✗' : m.status === 'pending' ? '◌' : '✓'
@@ -78,7 +133,28 @@ function ans(a: QuestionAnswer) {
           <span class="tool-summary">{{ (m.result || m.text).split('\n').find(l => l.trim())?.slice(0, 120) }}</span>
           <span class="tool-chev">{{ expanded.has(m.id) ? '▾' : '▸' }}</span>
           <div v-if="expanded.has(m.id)" class="tool-detail" @click.stop>
-            <div v-if="m.text" class="tool-block"><div class="tool-block-label">输入</div><pre>{{ m.text }}</pre></div>
+            <template v-if="toolShape(m)">
+              <!-- Edit：diff 呈现，旧行红、新行绿，均按文件语言高亮 -->
+              <div v-if="toolShape(m)!.kind === 'diff'" class="diff">
+                <div v-if="toolShape(m)!.file" class="diff-file">{{ shortPath(toolShape(m)!.file!) }}</div>
+                <div class="diff-body">
+                  <div
+                    v-for="(l, i) in toolShape(m)!.diff"
+                    :key="i"
+                    class="diff-line"
+                    :class="l.kind"
+                  ><span class="diff-mark">{{ l.kind === 'del' ? '−' : '+' }}</span><span class="diff-code" v-html="l.html"></span></div>
+                </div>
+              </div>
+              <!-- Write：整块代码高亮 -->
+              <div v-else-if="toolShape(m)!.kind === 'code'" class="code-block">
+                <div v-if="toolShape(m)!.file" class="diff-file">{{ shortPath(toolShape(m)!.file!) }}</div>
+                <pre class="hljs code-pre"><code><span v-for="(l, i) in toolShape(m)!.codeLines" :key="i" v-html="l + '\n'"></span></code></pre>
+              </div>
+              <!-- Bash：命令高亮 -->
+              <pre v-else-if="toolShape(m)!.kind === 'bash'" class="hljs code-pre one"><code><span v-for="(l, i) in toolShape(m)!.codeLines" :key="i" v-html="l + '\n'"></span></code></pre>
+            </template>
+            <div v-else-if="m.text" class="tool-block"><div class="tool-block-label">输入</div><pre>{{ fallbackJson(m) }}</pre></div>
             <div v-if="m.result" class="tool-block"><div class="tool-block-label">结果</div><pre>{{ m.result }}</pre></div>
           </div>
         </button>
@@ -313,6 +389,90 @@ function ans(a: QuestionAnswer) {
   word-break: break-all;
   max-height: 240px;
   overflow: auto;
+}
+
+/* 代码高亮（hljs github-dark 微调：透明背景贴合卡片） */
+.diff,
+.code-block {
+  margin-bottom: 6px;
+}
+
+.diff-file {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 11px;
+  color: var(--text-dim);
+  margin-bottom: 4px;
+  word-break: break-all;
+}
+
+.diff-body {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.diff-line {
+  display: flex;
+  align-items: baseline;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 11.5px;
+  line-height: 1.5;
+  min-width: 100%;
+  width: max-content;
+}
+
+.diff-mark {
+  flex: none;
+  width: 18px;
+  text-align: center;
+  user-select: none;
+  opacity: 0.7;
+}
+
+.diff-code {
+  white-space: pre;
+  padding-right: 12px;
+}
+
+.diff-line.del {
+  background: rgba(255, 107, 107, 0.09);
+}
+
+.diff-line.del .diff-mark {
+  color: var(--danger);
+}
+
+.diff-line.add {
+  background: rgba(86, 194, 113, 0.09);
+}
+
+.diff-line.add .diff-mark {
+  color: var(--ok);
+}
+
+.code-pre {
+  margin: 0;
+  background: var(--term-bg) !important;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  max-height: 300px;
+  overflow: auto;
+}
+
+.code-pre code {
+  white-space: pre;
+  display: block;
+  min-width: fit-content;
+  width: max-content;
+}
+
+.code-pre.one {
+  white-space: pre-wrap;
 }
 
 .prompt-card {

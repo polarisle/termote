@@ -169,21 +169,30 @@ func (c *SessionCache) Refresh(ctx context.Context) error {
 			}
 		}(i)
 	}
-	// tab 标题（同 tab 只取一次）。
-	tabTitles := map[string]string{}
+	// tab 标题（同 tab 只取一次）。并发 goroutine 各写各的切片下标，
+	// 事后汇总成 map——共享 map 并发写会 fatal。
+	tabList := make([]string, 0, len(tabIDs))
 	for tabID := range tabIDs {
+		tabList = append(tabList, tabID)
+	}
+	titles := make([]string, len(tabList))
+	for i, tabID := range tabList {
 		wg.Add(1)
-		go func(tabID string) {
+		go func(i int, tabID string) {
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
 			v, err := c.api.TabVariables(ctx, tabID, []string{"title"})
 			if err == nil {
-				tabTitles[tabID] = str(v["title"])
+				titles[i] = str(v["title"])
 			}
-		}(tabID)
+		}(i, tabID)
 	}
 	wg.Wait()
+	tabTitles := make(map[string]string, len(tabList))
+	for i, tabID := range tabList {
+		tabTitles[tabID] = titles[i]
+	}
 
 	sessions := make([]contract.Session, 0, len(rows))
 	byID := make(map[string]*plugin.SessionInfo, len(rows))
