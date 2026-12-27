@@ -310,6 +310,10 @@ func (p *Plugin) toolbar(s *plugin.SessionInfo, mode string, working bool, quest
 		ID: "cmds", Label: "CC", Placement: "composer",
 		Menu: []contract.ToolbarItem{
 			{
+				ID: "rewind", Label: "esc esc", Detail: "回到历史对话，从过去分叉",
+				Action: &contract.Action{Kind: "rewind", SessionID: s.ID},
+			},
+			{
 				ID: "clear", Label: "/clear", Detail: "清空上下文，重新开始",
 				Action: &contract.Action{Kind: "send", SessionID: s.ID, Text: "/clear"},
 			},
@@ -358,6 +362,13 @@ func (p *Plugin) Exec(ctx context.Context, s *plugin.SessionInfo, a contract.Act
 			return p.API.SendText(ctx, s.ID, "\r")
 		}
 		return nil
+	case "rewind":
+		// 双击 esc：进入 Claude Code 的历史回溯（rewind）菜单。
+		if err := p.API.SendText(ctx, s.ID, "\x1b"); err != nil {
+			return err
+		}
+		time.Sleep(200 * time.Millisecond)
+		return p.API.SendText(ctx, s.ID, "\x1b")
 	case "key":
 		seq, ok := keySeqs[a.Key]
 		if !ok {
