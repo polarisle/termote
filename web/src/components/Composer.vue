@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { lineOp, uploadFile } from '../api'
 import type { InputSkill, ToolbarItem, Upload } from '../types'
 
@@ -71,22 +71,25 @@ function onKeydown(e: KeyboardEvent) {
     }
   }
   // Tab/↑/↓ 代理给真实输入框（shell 补全与历史；CC 输入历史）。
+  // 多行编辑时 ↑/↓ 仍归光标移动，只在首行行首/末行行尾才走历史。
   if (e.key === 'Tab') {
     e.preventDefault()
     void remoteLineOp('tab')
     return
   }
-  if (e.key === 'ArrowUp') {
+  const ta = e.target as HTMLTextAreaElement
+  if (e.key === 'ArrowUp' && ta.selectionStart === 0) {
     e.preventDefault()
     void remoteLineOp('up')
     return
   }
-  if (e.key === 'ArrowDown') {
+  if (e.key === 'ArrowDown' && ta.selectionStart === text.value.length) {
     e.preventDefault()
     void remoteLineOp('down')
     return
   }
   if (e.key === 'Enter') {
+    if (e.shiftKey) return // Shift+Enter 换行（多行编辑）
     e.preventDefault()
     submit()
   }
@@ -114,6 +117,25 @@ async function remoteLineOp(op: 'tab' | 'up' | 'down') {
 
 // 工具条的 ↑/↓ 按钮也走行编辑代理（带读回），SessionView 调用。
 defineExpose({ remoteLineOp })
+
+// 多行自适应：随内容长高，至多 10 行，超出内部滚动。
+const MAX_LINES = 10
+const inputEl = ref<HTMLTextAreaElement | null>(null)
+
+function autoResize() {
+  const el = inputEl.value
+  if (!el) return
+  el.style.height = 'auto'
+  const styles = getComputedStyle(el)
+  const lineHeight = parseFloat(styles.lineHeight) || 21
+  const padding = parseFloat(styles.paddingTop) + parseFloat(styles.paddingBottom) || 18
+  const maxH = MAX_LINES * lineHeight + padding
+  el.style.height = Math.min(el.scrollHeight, maxH) + 'px'
+  el.style.overflowY = el.scrollHeight > maxH ? 'auto' : 'hidden'
+}
+
+watch(text, () => nextTick(autoResize))
+onMounted(autoResize)
 
 const uploading = ref(false)
 const uploadError = ref('')
@@ -202,8 +224,10 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
         附件
         <input type="file" multiple hidden @change="onPickFile" />
       </label>
-      <input
+      <textarea
+        ref="inputEl"
         v-model="text"
+        rows="1"
         :placeholder="placeholder ?? '输入命令…'"
         autocapitalize="off"
         autocomplete="off"
@@ -212,7 +236,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
         enterkeyhint="send"
         @keydown="onKeydown"
         @focus="slash && (showSuggest = true)"
-      />
+      ></textarea>
       <template v-if="composerItems?.length">
         <div v-for="item in composerItems" :key="item.id" class="composer-item-wrap">
           <button class="composer-item" :class="{ on: menuFor === item.id }" @click="tapComposerItem(item)">
@@ -337,7 +361,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
   border-radius: 8px;
 }
 
-.composer input {
+.composer textarea {
   flex: 1;
   min-width: 0;
   background: rgba(10, 13, 18, 0.55);
@@ -346,11 +370,14 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
   color: var(--text);
   padding: 9px 12px;
   font-size: 15px;
+  font-family: inherit;
+  line-height: 1.4;
   outline: none;
+  resize: none;
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
 }
 
-.composer input:focus {
+.composer textarea:focus {
   border-color: var(--accent-dim);
 }
 
