@@ -107,7 +107,13 @@ button {
 
 .window-divider {
   height: 1px;
-  background: linear-gradient(90deg, transparent, var(--border) 20%, var(--border) 80%, transparent);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.18) 12%,
+    rgba(255, 255, 255, 0.18) 88%,
+    transparent
+  );
   margin: 12px 8px 8px;
 }
 
