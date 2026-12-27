@@ -1,0 +1,101 @@
+// 服务端 API 客户端：HTTP 接口 + live WebSocket（自动重连）。
+import type { Action, Folder, LiveMessage, SessionList } from './types'
+
+export async function fetchSessions(): Promise<SessionList> {
+  const r = await fetch('/api/sessions')
+  if (!r.ok) throw new Error(`sessions: ${r.status}`)
+  return r.json()
+}
+
+export async function postAction(a: Action): Promise<void> {
+  const r = await fetch('/api/action', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(a),
+  })
+  if (!r.ok) {
+    const body = await r.json().catch(() => ({}))
+    throw new Error(body.error || `action: ${r.status}`)
+  }
+}
+
+export async function fetchFolder(path: string): Promise<Folder> {
+  const r = await fetch(`/api/fs?path=${encodeURIComponent(path)}`)
+  if (!r.ok) {
+    const body = await r.json().catch(() => ({}))
+    throw new Error(body.error || `fs: ${r.status}`)
+  }
+  return r.json()
+}
+
+type Listener = (msg: LiveMessage) => void
+
+export class LiveSocket {
+  private ws: WebSocket | null = null
+  private subbed = new Set<string>()
+  private listeners = new Set<Listener>()
+  private closed = false
+  private retryDelay = 500
+  connected = false
+
+  onMessage(fn: Listener): () => void {
+    this.listeners.add(fn)
+    return () => this.listeners.delete(fn)
+  }
+
+  start(): void {
+    this.closed = false
+    this.connect()
+  }
+
+  stop(): void {
+    this.closed = true
+    this.ws?.close()
+    this.ws = null
+  }
+
+  private connect(): void {
+    if (this.closed) return
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:'
+    const ws = new WebSocket(`${proto}//${location.host}/ws`)
+    this.ws = ws
+    ws.onopen = () => {
+      this.connected = true
+      this.retryDelay = 500
+      for (const id of this.subbed) {
+        ws.send(JSON.stringify({ type: 'subscribe', sessionId: id }))
+      }
+    }
+    ws.onmessage = (ev) => {
+      try {
+        const msg = JSON.parse(ev.data) as LiveMessage
+        for (const fn of this.listeners) fn(msg)
+      } catch {
+        /* 忽略无法解析的消息 */
+      }
+    }
+    ws.onclose = () => {
+      this.connected = false
+      if (this.ws === ws) this.ws = null
+      if (!this.closed) {
+        setTimeout(() => this.connect(), this.retryDelay)
+        this.retryDelay = Math.min(this.retryDelay * 2, 5000)
+      }
+    }
+    ws.onerror = () => ws.close()
+  }
+
+  subscribe(sessionId: string): void {
+    this.subbed.add(sessionId)
+    if (this.ws?.readyState === WebSocket.OPEN) {
+      this.ws.send(JSON.stringify({ type: 'subscribe', sessionId }))
+    }
+  }
+
+  unsubscribe(sessionId: string): void {
+    this.subbed.delete(sessionId)
+    if (this.ws?.readyState === WebSocket.OPEN) {
+      this.ws.send(JSON.stringify({ type: 'unsubscribe', sessionId }))
+    }
+  }
+}

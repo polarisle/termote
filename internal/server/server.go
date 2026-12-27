@@ -1,0 +1,328 @@
+// Package server 提供 HTTP/WS 接口与静态资源服务。
+// 路由：
+//
+//	GET  /api/sessions   会话列表（缓存快照）
+//	GET  /api/view       一次性读取某会话视图（调试用）
+//	GET  /api/fs         目录浏览（限家目录与 /tmp）
+//	POST /api/action     动作执行（工具条按钮 / 输入框发送）
+//	GET  /ws             live 订阅（subscribe/unsubscribe + view 推送）
+//	GET  /               静态资源（web/dist），SPA 回退到 index.html
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/gorilla/websocket"
+
+	"termote/internal/contract"
+	"termote/internal/itermapi"
+	"termote/internal/jxa"
+	"termote/internal/live"
+	"termote/internal/plugin"
+)
+
+type Server struct {
+	api      *itermapi.Client
+	plugins  *plugin.Registry
+	sessions *SessionCache
+	hub      *live.Hub
+	log      *slog.Logger
+	webDist  string
+}
+
+func New(api *itermapi.Client, plugins *plugin.Registry, sessions *SessionCache, hub *live.Hub, log *slog.Logger, webDist string) *Server {
+	return &Server{api: api, plugins: plugins, sessions: sessions, hub: hub, log: log, webDist: webDist}
+}
+
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/sessions", s.handleSessions)
+	mux.HandleFunc("GET /api/view", s.handleView)
+	mux.HandleFunc("GET /api/fs", s.handleFS)
+	mux.HandleFunc("POST /api/action", s.handleAction)
+	mux.HandleFunc("GET /ws", s.handleWS)
+	mux.HandleFunc("/", s.handleStatic)
+	return mux
+}
+
+// ── 会话列表 ─────────────────────────────────────────────────────────────────
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func writeErr(w http.ResponseWriter, status int, err error) {
+	writeJSON(w, status, map[string]string{"error": err.Error()})
+}
+
+func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.sessions.List())
+}
+
+// ── 一次性视图读取（调试与初始化用） ─────────────────────────────────────────
+
+func (s *Server) handleView(w http.ResponseWriter, r *http.Request) {
+	id := r.URL.Query().Get("session")
+	if id == "" {
+		writeErr(w, http.StatusBadRequest, errors.New("missing session"))
+		return
+	}
+	info, ok := s.sessions.Get(id)
+	if !ok {
+		writeErr(w, http.StatusNotFound, errors.New("session not found"))
+		return
+	}
+	p := s.plugins.Resolve(info)
+	if p == nil {
+		writeErr(w, http.StatusNotFound, errors.New("no plugin claims this session"))
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	view, err := p.View(ctx, info)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+// ── 动作执行 ─────────────────────────────────────────────────────────────────
+
+func (s *Server) handleAction(w http.ResponseWriter, r *http.Request) {
+	var a contract.Action
+	if err := json.NewDecoder(r.Body).Decode(&a); err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	needsSession := a.Kind != "new-window"
+	if needsSession && a.SessionID == "" {
+		writeErr(w, http.StatusBadRequest, errors.New("missing sessionId"))
+		return
+	}
+	var info *plugin.SessionInfo
+	if needsSession {
+		var ok bool
+		if info, ok = s.sessions.Get(a.SessionID); !ok {
+			writeErr(w, http.StatusNotFound, errors.New("session not found"))
+			return
+		}
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+
+	switch a.Kind {
+	case "focus":
+		if err := s.api.Activate(ctx, a.SessionID); err != nil {
+			writeErr(w, http.StatusInternalServerError, err)
+			return
+		}
+	case "new-window":
+		id, err := jxa.NewWindow(ctx)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"sessionId": id})
+		return
+	case "close":
+		if err := jxa.CloseSession(ctx, a.SessionID); err != nil {
+			writeErr(w, http.StatusInternalServerError, err)
+			return
+		}
+	default:
+		p := s.plugins.Resolve(info)
+		if p == nil {
+			writeErr(w, http.StatusNotFound, errors.New("no plugin claims this session"))
+			return
+		}
+		if err := p.Exec(ctx, info, a); err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+	}
+	s.hub.Poke(a.SessionID)
+	writeJSON(w, http.StatusOK, map[string]string{"sessionId": a.SessionID})
+}
+
+// ── 目录浏览 ─────────────────────────────────────────────────────────────────
+
+const maxEntries = 500
+
+func (s *Server) handleFS(w http.ResponseWriter, r *http.Request) {
+	root := r.URL.Query().Get("path")
+	if root == "" {
+		writeErr(w, http.StatusBadRequest, errors.New("missing path"))
+		return
+	}
+	if strings.HasPrefix(root, "~") {
+		home, _ := os.UserHomeDir()
+		root = filepath.Join(home, strings.TrimPrefix(root, "~"))
+	}
+	abs, err := filepath.Abs(root)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	if !allowedBrowseRoot(abs) {
+		writeErr(w, http.StatusForbidden, fmt.Errorf("browsing is limited to your home folder and /tmp"))
+		return
+	}
+	entries, err := os.ReadDir(abs)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	folder := contract.Folder{Path: abs, Entries: []contract.FolderEntry{}}
+	if parent := filepath.Dir(abs); parent != abs && allowedBrowseRoot(parent) {
+		folder.Parent = parent
+	}
+	for _, e := range entries {
+		if len(folder.Entries) >= maxEntries {
+			break
+		}
+		kind := "file"
+		if e.IsDir() {
+			kind = "dir"
+		}
+		folder.Entries = append(folder.Entries, contract.FolderEntry{Name: e.Name(), Kind: kind})
+	}
+	sort.SliceStable(folder.Entries, func(i, j int) bool {
+		if folder.Entries[i].Kind != folder.Entries[j].Kind {
+			return folder.Entries[i].Kind == "dir"
+		}
+		return folder.Entries[i].Name < folder.Entries[j].Name
+	})
+	writeJSON(w, http.StatusOK, folder)
+}
+
+// allowedBrowseRoot 与 shell 插件的 allowedDir 同一口径：家目录与临时目录。
+func allowedBrowseRoot(path string) bool {
+	if home, err := os.UserHomeDir(); err == nil {
+		if rel, err := filepath.Rel(home, path); err == nil && rel != ".." && !strings.HasPrefix(rel, "../") {
+			return true
+		}
+	}
+	for _, root := range []string{"/tmp", "/private/tmp", "/var/folders"} {
+		if rel, err := filepath.Rel(root, path); err == nil && (rel == "." || (rel != ".." && !strings.HasPrefix(rel, "../"))) {
+			return true
+		}
+	}
+	return false
+}
+
+// ── WebSocket ────────────────────────────────────────────────────────────────
+
+type wsClient struct {
+	conn *websocket.Conn
+	mu   sync.Mutex
+	sub  map[string]bool
+}
+
+func (c *wsClient) SendLive(msg contract.LiveMessage) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	_ = c.conn.WriteJSON(msg)
+}
+
+var upgrader = websocket.Upgrader{
+	// MVP 仅监听回环地址；接入 Tailscale/配对鉴权前不校验 Origin。
+	CheckOrigin: func(*http.Request) bool { return true },
+}
+
+func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
+	conn, err := upgrader.Upgrade(w, r, nil)
+	if err != nil {
+		return
+	}
+	client := &wsClient{conn: conn, sub: map[string]bool{}}
+	defer func() {
+		for id := range client.sub {
+			s.hub.Unsubscribe(id, client)
+		}
+		conn.Close()
+	}()
+	// 心跳：让前端能区分“安静的会话”与“断掉的连接”。
+	go func() {
+		t := time.NewTicker(5 * time.Second)
+		defer t.Stop()
+		for range t.C {
+			client.mu.Lock()
+			err := conn.WriteJSON(contract.LiveMessage{Type: "beat", At: time.Now().UnixMilli()})
+			client.mu.Unlock()
+			if err != nil {
+				conn.Close()
+				return
+			}
+		}
+	}()
+	for {
+		typ, data, err := conn.ReadMessage()
+		if err != nil {
+			return
+		}
+		if typ != websocket.TextMessage {
+			continue
+		}
+		var msg struct {
+			Type      string `json:"type"`
+			SessionID string `json:"sessionId"`
+		}
+		if err := json.Unmarshal(data, &msg); err != nil {
+			continue
+		}
+		switch msg.Type {
+		case "subscribe":
+			if msg.SessionID == "" {
+				continue
+			}
+			if client.sub[msg.SessionID] {
+				continue
+			}
+			client.sub[msg.SessionID] = true
+			s.hub.Subscribe(msg.SessionID, client)
+		case "unsubscribe":
+			if !client.sub[msg.SessionID] {
+				continue
+			}
+			delete(client.sub, msg.SessionID)
+			s.hub.Unsubscribe(msg.SessionID, client)
+		}
+	}
+}
+
+// ── 静态资源 ─────────────────────────────────────────────────────────────────
+
+func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {
+	if s.webDist == "" {
+		http.NotFound(w, r)
+		return
+	}
+	if _, err := os.Stat(s.webDist); err != nil {
+		http.Error(w, "web dist not built; run `npm run build` in web/ (or use the vite dev server)", http.StatusNotFound)
+		return
+	}
+	name := strings.TrimPrefix(filepath.Clean(r.URL.Path), "/")
+	if name == "" || name == "." {
+		name = "index.html"
+	}
+	full := filepath.Join(s.webDist, name)
+	if _, err := os.Stat(full); err != nil {
+		// SPA 回退。
+		full = filepath.Join(s.webDist, "index.html")
+	}
+	http.ServeFile(w, r, full)
+}

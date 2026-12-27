@@ -1,0 +1,545 @@
+// transcript.go：JSONL transcript → 消息列表；屏幕 → 菜单/工作状态。
+// 移植自 afkterm server/claude-view.ts（MIT）。
+package claude
+
+import (
+	"encoding/json"
+	"fmt"
+	"regexp"
+	"strings"
+
+	"termote/internal/contract"
+)
+
+const (
+	maxText     = 12000
+	maxMessages = 120
+	maxTotal    = 180000
+)
+
+func obj(v any) map[string]any {
+	if m, ok := v.(map[string]any); ok {
+		return m
+	}
+	return nil
+}
+
+func bounded(s string) string {
+	if len(s) > maxText {
+		return s[:maxText] + "\n… (truncated)"
+	}
+	return s
+}
+
+// plainText 把 content（字符串或块数组）里的文本部分拼出来。
+func plainText(v any) string {
+	if s, ok := v.(string); ok {
+		return s
+	}
+	if arr, ok := v.([]any); ok {
+		var parts []string
+		for _, b := range arr {
+			if m := obj(b); m != nil && m["type"] == "text" {
+				if s, ok := m["text"].(string); ok {
+					parts = append(parts, s)
+				}
+			}
+		}
+		return strings.Join(parts, "\n")
+	}
+	return ""
+}
+
+func tag(text, name string) string {
+	re := regexp.MustCompile(`(?s)<` + name + `>(.*?)</` + name + `>`)
+	m := re.FindStringSubmatch(strings.TrimSpace(text))
+	if m == nil {
+		return ""
+	}
+	return strings.TrimSpace(m[1])
+}
+
+// taggedMessages 把 Claude Code 写进对话的标签事件（后台任务、斜杠命令、! 命令）
+// 转成普通消息。
+func taggedMessages(text, id string) []contract.ChatMessage {
+	t := strings.TrimSpace(text)
+	switch {
+	case strings.HasPrefix(t, "<task-notification>"):
+		var out []contract.ChatMessage
+		re := regexp.MustCompile(`(?s)<task-notification>(.*?)</task-notification>`)
+		notices := re.FindAllStringSubmatch(t, -1)
+		for i, m := range notices {
+			body := m[1]
+			status := tag(body, "status")
+			summary := tag(body, "summary")
+			if summary == "" {
+				summary = "Background task"
+			}
+			detail := tag(body, "result")
+			if detail == "" {
+				detail = tag(body, "event")
+			}
+			name := "Task"
+			display := summary
+			sre := regexp.MustCompile(`(?s)^(Agent|Monitor event:|Monitor|Background command)\s+"(.*?)"\s*(.*)$`)
+			if sm := sre.FindStringSubmatch(summary); sm != nil {
+				switch sm[1] {
+				case "Agent":
+					name = "Agent"
+				case "Background command":
+					name = "Command"
+				default:
+					name = "Monitor"
+				}
+				display = strings.Join(nonEmpty(sm[2], sm[3]), " ")
+			}
+			st := "completed"
+			if status != "" && status != "completed" {
+				st = "error"
+			}
+			msg := contract.ChatMessage{ID: fmt.Sprintf("%s:task:%d", id, i), Role: "tool", Name: name, Text: display, Status: st}
+			if detail != "" {
+				msg.Result = bounded(detail)
+			}
+			out = append(out, msg)
+		}
+		rest := strings.TrimSpace(re.ReplaceAllString(t, ""))
+		if rest != "" {
+			out = append(out, contract.ChatMessage{ID: id + ":rest", Role: "user", Text: bounded(rest)})
+		}
+		return out
+	case strings.HasPrefix(t, "<command-name>"), strings.HasPrefix(t, "<command-message>"), strings.HasPrefix(t, "<command-args>"):
+		name := tag(t, "command-name")
+		if name == "" {
+			name = "/" + tag(t, "command-message")
+		}
+		return []contract.ChatMessage{{ID: id, Role: "user", Text: bounded(strings.Join(nonEmpty(name, tag(t, "command-args")), " "))}}
+	case strings.HasPrefix(t, "<bash-input>"):
+		return []contract.ChatMessage{{ID: id, Role: "user", Text: bounded("! " + tag(t, "bash-input"))}}
+	case strings.HasPrefix(t, "<bash-stdout>"), strings.HasPrefix(t, "<bash-stderr>"):
+		output := strings.Join(nonEmpty(tag(t, "bash-stdout"), tag(t, "bash-stderr")), "\n")
+		if output == "" || output == "(Bash completed with no output)" {
+			return nil
+		}
+		st := "completed"
+		if strings.HasPrefix(t, "<bash-stderr>") {
+			st = "error"
+		}
+		return []contract.ChatMessage{{ID: id, Role: "tool", Name: "Output", Text: shortLine(output), Status: st, Result: bounded(output)}}
+	case strings.HasPrefix(t, "<local-command-stdout>"):
+		output := tag(t, "local-command-stdout")
+		if output == "" || output == "(no content)" {
+			return nil
+		}
+		return []contract.ChatMessage{{ID: id, Role: "tool", Name: "Output", Text: shortLine(output), Status: "completed", Result: bounded(output)}}
+	case strings.HasPrefix(t, "<local-command-caveat>"):
+		return nil
+	}
+	return nil
+}
+
+func nonEmpty(ss ...string) []string {
+	var out []string
+	for _, s := range ss {
+		if s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func shortLine(text string) string {
+	for _, l := range strings.Split(text, "\n") {
+		if t := strings.TrimSpace(l); t != "" {
+			if len(t) > 200 {
+				return t[:200]
+			}
+			return t
+		}
+	}
+	return ""
+}
+
+// record 是 transcript 的一行。
+type record struct {
+	raw        map[string]any
+	uuid       string
+	parentUUID string
+}
+
+// ParseMessages 把 transcript 文本解析为消息列表：跟随活动分支（回退留下的
+// 过期回合排除在外），tool_use/tool_result 配对。
+func ParseMessages(text, sessionID string) []contract.ChatMessage {
+	var records []record
+	uuidIndex := map[string]int{}
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		var r map[string]any
+		if err := json.Unmarshal([]byte(line), &r); err != nil {
+			continue // live tail 的首尾半行是正常的
+		}
+		if r["sessionId"] != sessionID || truthy(r["isSidechain"]) {
+			continue
+		}
+		rec := record{raw: r}
+		rec.uuid, _ = r["uuid"].(string)
+		rec.parentUUID, _ = r["parentUuid"].(string)
+		if rec.uuid != "" {
+			uuidIndex[rec.uuid] = len(records)
+		}
+		records = append(records, rec)
+	}
+	// 活动分支：最后一条 user/assistant 沿 parentUuid 回溯。
+	chain := map[string]bool{}
+	for i := len(records) - 1; i >= 0; i-- {
+		r := records[i]
+		if r.raw["type"] == "user" || r.raw["type"] == "assistant" {
+			cursor := r
+			for cursor.uuid != "" && !chain[cursor.uuid] {
+				chain[cursor.uuid] = true
+				if idx, ok := uuidIndex[cursor.parentUUID]; ok {
+					cursor = records[idx]
+				} else {
+					break
+				}
+			}
+			break
+		}
+	}
+
+	var messages []contract.ChatMessage
+	tools := map[string]*contract.ChatMessage{}
+	for i, r := range records {
+		if idx, ok := uuidIndex[r.uuid]; !ok || idx != i {
+			continue // 重复 uuid 只留最后一条
+		}
+		if !chain[r.uuid] || truthy(r.raw["isMeta"]) {
+			continue
+		}
+		typ, _ := r.raw["type"].(string)
+		if typ != "user" && typ != "assistant" {
+			continue
+		}
+		m := obj(r.raw["message"])
+		if m == nil {
+			continue
+		}
+		var blocks []any
+		switch c := m["content"].(type) {
+		case string:
+			blocks = []any{map[string]any{"type": "text", "text": c}}
+		case []any:
+			blocks = c
+		}
+		for bi, rawBlock := range blocks {
+			b := obj(rawBlock)
+			if b == nil {
+				continue
+			}
+			switch b["type"] {
+			case "text":
+				text, _ := b["text"].(string)
+				if strings.TrimSpace(text) == "" {
+					continue
+				}
+				id := fmt.Sprintf("%s:%d", r.uuid, bi)
+				if typ == "user" {
+					if tagged := taggedMessages(text, id); tagged != nil {
+						messages = append(messages, tagged...)
+						continue
+					}
+				}
+				messages = append(messages, contract.ChatMessage{ID: id, Role: typ, Text: bounded(text)})
+			case "tool_use":
+				name, _ := b["name"].(string)
+				bid, _ := b["id"].(string)
+				if name == "" || bid == "" {
+					continue
+				}
+				if len(name) > 100 {
+					name = name[:100]
+				}
+				input, _ := json.MarshalIndent(b["input"], "", "  ")
+				row := contract.ChatMessage{ID: bid, Role: "tool", Name: name, Text: bounded(string(input)), Status: "pending"}
+				tools[bid] = &row
+				messages = append(messages, row)
+			case "tool_result":
+				tid, _ := b["tool_use_id"].(string)
+				if row, ok := tools[tid]; ok {
+					if truthy(b["is_error"]) {
+						row.Status = "error"
+					} else {
+						row.Status = "completed"
+					}
+					row.Result = bounded(plainText(b["content"]))
+				}
+			}
+		}
+	}
+	// 只保留末尾 maxMessages 条、总量 maxTotal 字符。
+	if len(messages) > maxMessages {
+		messages = messages[len(messages)-maxMessages:]
+	}
+	total := 0
+	start := len(messages)
+	for i := len(messages) - 1; i >= 0; i-- {
+		m := messages[i]
+		total += len(m.Text) + len(m.Result)
+		if total > maxTotal {
+			break
+		}
+		start = i
+	}
+	return messages[start:]
+}
+
+func truthy(v any) bool {
+	b, ok := v.(bool)
+	return ok && b
+}
+
+// ParseContext 取活动分支上最近一个 assistant 回合的 token 用量。
+func ParseContext(text, sessionID string) *contract.ContextUse {
+	var records []record
+	uuidIndex := map[string]int{}
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		var r map[string]any
+		if err := json.Unmarshal([]byte(line), &r); err != nil {
+			continue
+		}
+		if r["sessionId"] != sessionID || truthy(r["isSidechain"]) {
+			continue
+		}
+		rec := record{raw: r}
+		rec.uuid, _ = r["uuid"].(string)
+		rec.parentUUID, _ = r["parentUuid"].(string)
+		if rec.uuid != "" {
+			uuidIndex[rec.uuid] = len(records)
+		}
+		records = append(records, rec)
+	}
+	chain := map[string]bool{}
+	for i := len(records) - 1; i >= 0; i-- {
+		if records[i].raw["type"] == "user" || records[i].raw["type"] == "assistant" {
+			cursor := records[i]
+			for cursor.uuid != "" && !chain[cursor.uuid] {
+				chain[cursor.uuid] = true
+				if idx, ok := uuidIndex[cursor.parentUUID]; ok {
+					cursor = records[idx]
+				} else {
+					break
+				}
+			}
+			break
+		}
+	}
+	for i := len(records) - 1; i >= 0; i-- {
+		r := records[i]
+		if r.raw["type"] != "assistant" || !chain[r.uuid] {
+			continue
+		}
+		if idx, ok := uuidIndex[r.uuid]; !ok || idx != i {
+			continue
+		}
+		m := obj(r.raw["message"])
+		u := obj(m["usage"])
+		if u == nil {
+			continue
+		}
+		in, _ := u["input_tokens"].(float64)
+		if in <= 0 {
+			continue
+		}
+		cc, _ := u["cache_creation_input_tokens"].(float64)
+		cr, _ := u["cache_read_input_tokens"].(float64)
+		out, _ := u["output_tokens"].(float64)
+		used := int64(in + cc + cr + out)
+		if used <= 0 {
+			continue
+		}
+		model, _ := m["model"].(string)
+		var limit int64 = 200_000
+		if strings.HasPrefix(strings.TrimSpace(model), "glm") || strings.HasSuffix(strings.TrimSpace(model), "[1m]") {
+			limit = 1_000_000
+		}
+		return &contract.ContextUse{Used: used, Limit: limit}
+	}
+	return nil
+}
+
+// ── 屏幕状态解析 ─────────────────────────────────────────────────────────────
+
+// ScreenText 把 iTerm 报告的 NUL（从未写过的单元格）还原成空格：
+// Claude 的菜单靠移动光标留空隙，而不是打印空格。
+func ScreenText(text string) string {
+	return strings.ReplaceAll(text, "\x00", " ")
+}
+
+var (
+	menuOptionRe = regexp.MustCompile(`^(?:([❯›>])\s*)?([1-9])[.)]\s+(.+?)\s*$`)
+	separatorRe  = regexp.MustCompile(`^[─━═-]{3,}`)
+	spinnerRe    = regexp.MustCompile(`^\s*[^\s\w]\s+.*…\s*\((?:\d+h\s*)?(?:\d+m\s*)?\d+s\b`)
+	escRe        = regexp.MustCompile(`(?i)esc to interrupt`)
+	modeRe       = regexp.MustCompile(`(?i)([a-z][a-z -]*?)\s+on\b.*shift\+tab`)
+	modeHintRe   = regexp.MustCompile(`(?i)\? *for shortcuts|shift\+tab to cycle`)
+	menuRe       = regexp.MustCompile(`(?i)enter to (select|confirm)|↑/↓|arrow keys to navigate|esc to (cancel|go back)`)
+	boxTopRe     = regexp.MustCompile(`^[╭┌─━═]`)
+)
+
+var cleanRe = regexp.MustCompile(`^[\s│┃|]+|[\s│┃|]+$`)
+
+// LivePrompt 解析屏幕底部的 Claude 编号菜单（权限确认、计划批准等）。
+func LivePrompt(text string) *contract.ChatPrompt {
+	rawLines := strings.Split(text, "\n")
+	if len(rawLines) > 60 {
+		rawLines = rawLines[len(rawLines)-60:]
+	}
+	lines := make([]string, len(rawLines))
+	for i, l := range rawLines {
+		lines[i] = cleanRe.ReplaceAllString(l, "")
+	}
+	end := -1
+	for i := len(lines) - 1; i >= 0; i-- {
+		if menuOptionRe.MatchString(lines[i]) {
+			end = i
+			break
+		}
+	}
+	if end < 0 || len(lines)-1-end > 8 {
+		return nil
+	}
+	hasOption := func(from, to int) bool {
+		for i := from; i < to && i < len(lines); i++ {
+			if menuOptionRe.MatchString(lines[i]) {
+				return true
+			}
+		}
+		return false
+	}
+	start := end
+	for i := end; i >= 0 && end-i < 40; i-- {
+		if menuOptionRe.MatchString(lines[i]) {
+			start = i
+		} else if lines[i] == "" {
+			break
+		} else if separatorRe.MatchString(lines[i]) && !hasOption(max(0, i-6), i) {
+			break
+		}
+	}
+	var options []contract.PromptOption
+	for _, line := range lines[start : end+1] {
+		if m := menuOptionRe.FindStringSubmatch(line); m != nil {
+			options = append(options, contract.PromptOption{Key: m[2], Label: m[3], Selected: m[1] != ""})
+		} else if len(options) > 0 && line != "" && !separatorRe.MatchString(line) {
+			last := &options[len(options)-1]
+			if last.Detail != "" {
+				last.Detail += " " + line
+			} else {
+				last.Detail = line
+			}
+		}
+	}
+	if len(options) < 2 {
+		return nil
+	}
+	anySelected := false
+	for i, o := range options {
+		if o.Selected {
+			anySelected = true
+		}
+		if o.Key != fmt.Sprintf("%d", i+1) {
+			return nil
+		}
+	}
+	if !anySelected {
+		return nil
+	}
+	q := start - 1
+	for q >= 0 && lines[q] == "" {
+		q--
+	}
+	questionStart := 0
+	for i := q; i >= 0; i-- {
+		if lines[i] == "" || separatorRe.MatchString(lines[i]) {
+			questionStart = i + 1
+			break
+		}
+	}
+	question := strings.TrimSpace(strings.Join(lines[questionStart:q+1], "\n"))
+	if len(question) > 2000 {
+		question = question[:2000]
+	}
+	contextStart := questionStart
+	for contextStart > 0 && questionStart-contextStart < 20 && !boxTopRe.MatchString(lines[contextStart-1]) {
+		contextStart--
+	}
+	contextText := strings.TrimSpace(strings.Join(lines[contextStart:end+1], "\n"))
+	contextText = regexp.MustCompile(`\n{3,}`).ReplaceAllString(contextText, "\n\n")
+	if len(contextText) > 3000 {
+		contextText = contextText[:3000]
+	}
+	for i := range options {
+		if len(options[i].Label) > 300 {
+			options[i].Label = options[i].Label[:300]
+		}
+		if len(options[i].Detail) > 300 {
+			options[i].Detail = options[i].Detail[:300]
+		}
+	}
+	return &contract.ChatPrompt{Question: question, Options: options, Text: contextText}
+}
+
+// Working 判断 Claude 是否在跑一个回合（spinner 行 / esc to interrupt）。
+func Working(text string) bool {
+	lines := strings.Split(text, "\n")
+	if len(lines) > 20 {
+		lines = lines[len(lines)-20:]
+	}
+	for _, l := range lines {
+		if escRe.MatchString(l) || spinnerRe.MatchString(l) {
+			return true
+		}
+	}
+	return false
+}
+
+// Mode 读取 Claude 输入框上方的模式（plan mode / accept edits…）。
+// 输入区不在屏幕上（如菜单打开）时返回空。
+func Mode(text string) string {
+	lines := strings.Split(text, "\n")
+	if len(lines) > 12 {
+		lines = lines[len(lines)-12:]
+	}
+	for i := len(lines) - 1; i >= 0; i-- {
+		if m := modeRe.FindStringSubmatch(lines[i]); m != nil {
+			return strings.ToLower(strings.TrimSpace(m[1]))
+		}
+	}
+	for _, l := range lines {
+		if modeHintRe.MatchString(l) {
+			return "default"
+		}
+	}
+	return ""
+}
+
+// Menu 判断屏幕上是否有等待方向键的选择菜单。
+func Menu(text string) bool {
+	lines := strings.Split(text, "\n")
+	if len(lines) > 8 {
+		lines = lines[len(lines)-8:]
+	}
+	for _, l := range lines {
+		if menuRe.MatchString(l) {
+			return true
+		}
+	}
+	return false
+}

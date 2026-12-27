@@ -1,0 +1,288 @@
+<script setup lang="ts">
+import { nextTick, ref, watch } from 'vue'
+import type { ChatView as ChatViewData } from '../types'
+
+const props = defineProps<{ view: ChatViewData }>()
+const emit = defineEmits<{ option: [key: string] }>()
+
+const expanded = ref(new Set<string>())
+const scroller = ref<HTMLElement | null>(null)
+
+function toggle(id: string) {
+  const s = new Set(expanded.value)
+  if (s.has(id)) s.delete(id)
+  else s.add(id)
+  expanded.value = s
+}
+
+// 新消息到达时滚到底部（用户已滚上去阅读时不打扰）。
+watch(
+  () => props.view.messages.length + (props.view.prompt ? 1000 : 0) + (props.view.working ? 1 : 0),
+  async () => {
+    await nextTick()
+    const el = scroller.value
+    if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 240) {
+      el.scrollTop = el.scrollHeight
+    }
+  },
+)
+
+function ctxPercent(c: { used: number; limit: number }): string {
+  return ((c.used / c.limit) * 100).toFixed(c.used / c.limit < 0.1 ? 1 : 0)
+}
+</script>
+
+<template>
+  <div class="chat">
+    <div class="chat-status">
+      <span v-if="view.working" class="working-dot" />
+      <span v-if="view.working" class="status-text">工作中…</span>
+      <span v-else-if="view.prompt" class="status-text need">等待你的确认</span>
+      <span v-else-if="view.menu" class="status-text need">屏幕上有菜单</span>
+      <span v-else class="status-text">空闲</span>
+      <span v-if="view.context" class="status-ctx">{{ ctxPercent(view.context) }}%</span>
+    </div>
+
+    <div class="chat-scroll" ref="scroller">
+      <div v-if="view.notice" class="chat-notice">{{ view.notice }}</div>
+
+      <div v-for="m in view.messages" :key="m.id" class="msg" :class="m.role">
+        <!-- 用户消息：右侧气泡 -->
+        <div v-if="m.role === 'user'" class="bubble">{{ m.text }}</div>
+
+        <!-- 助手消息：正文 -->
+        <div v-else-if="m.role === 'assistant'" class="assistant-text">{{ m.text }}</div>
+
+        <!-- 工具调用：紧凑一行，点击展开 -->
+        <button v-else class="tool-row" :class="m.status" @click="toggle(m.id)">
+          <span class="tool-icon">{{
+            m.status === 'error' ? '✗' : m.status === 'pending' ? '◌' : '✓'
+          }}</span>
+          <span class="tool-name">{{ m.name || 'Tool' }}</span>
+          <span class="tool-summary">{{ (m.result || m.text).split('\n').find(l => l.trim())?.slice(0, 120) }}</span>
+          <span class="tool-chev">{{ expanded.has(m.id) ? '▾' : '▸' }}</span>
+          <div v-if="expanded.has(m.id)" class="tool-detail" @click.stop>
+            <div v-if="m.text" class="tool-block"><div class="tool-block-label">输入</div><pre>{{ m.text }}</pre></div>
+            <div v-if="m.result" class="tool-block"><div class="tool-block-label">结果</div><pre>{{ m.result }}</pre></div>
+          </div>
+        </button>
+      </div>
+    </div>
+
+    <!-- 权限/确认菜单：选项变按钮 -->
+    <div v-if="view.prompt" class="prompt-card">
+      <div class="prompt-question">{{ view.prompt.question || 'Claude 在等你确认' }}</div>
+      <button
+        v-for="o in view.prompt.options"
+        :key="o.key"
+        class="prompt-option"
+        :class="{ selected: o.selected }"
+        @click="emit('option', o.key)"
+      >
+        <span class="prompt-label">{{ o.label }}</span>
+        <span v-if="o.detail" class="prompt-detail">{{ o.detail }}</span>
+      </button>
+      <div class="prompt-hint">点击选项即选择；需要确认时再点工具条 ⏎</div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.chat {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.chat-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.working-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+.status-text.need {
+  color: #e8b34b;
+}
+
+.status-ctx {
+  margin-left: auto;
+  font-family: ui-monospace, Menlo, monospace;
+}
+
+.chat-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 14px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.chat-notice {
+  color: var(--text-dim);
+  font-size: 12px;
+  text-align: center;
+  padding: 6px 0 10px;
+}
+
+.msg {
+  margin-bottom: 10px;
+}
+
+.msg.user {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.bubble {
+  max-width: 86%;
+  background: #2b3d55;
+  border-radius: 14px 14px 4px 14px;
+  padding: 8px 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 14px;
+}
+
+.assistant-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 14px;
+  line-height: 1.55;
+  padding: 2px 0;
+}
+
+.tool-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+  text-align: left;
+  padding: 6px 8px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+.tool-row:hover {
+  background: var(--bg-hover);
+}
+
+.tool-row.error .tool-icon {
+  color: var(--danger);
+}
+
+.tool-row.completed .tool-icon {
+  color: var(--ok);
+}
+
+.tool-name {
+  color: var(--accent);
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 12px;
+}
+
+.tool-summary {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 11.5px;
+}
+
+.tool-chev {
+  color: var(--text-dim);
+}
+
+.tool-detail {
+  width: 100%;
+  margin-top: 6px;
+}
+
+.tool-block {
+  margin-bottom: 6px;
+}
+
+.tool-block-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-dim);
+  margin-bottom: 2px;
+}
+
+.tool-detail pre {
+  margin: 0;
+  background: var(--term-bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-all;
+  max-height: 240px;
+  overflow: auto;
+}
+
+.prompt-card {
+  border-top: 1px solid var(--border);
+  background: var(--bg-raised);
+  padding: 12px 14px calc(12px + env(safe-area-inset-bottom));
+}
+
+.prompt-question {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 10px;
+  white-space: pre-wrap;
+}
+
+.prompt-option {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+}
+
+.prompt-option.selected {
+  border-color: var(--accent);
+  background: rgba(77, 163, 255, 0.08);
+}
+
+.prompt-label {
+  display: block;
+  font-size: 14px;
+}
+
+.prompt-detail {
+  display: block;
+  color: var(--text-dim);
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+.prompt-hint {
+  color: var(--text-dim);
+  font-size: 11px;
+  text-align: center;
+}
+</style>

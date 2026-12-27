@@ -1,0 +1,153 @@
+// Package contract 定义服务端与前端之间的 JSON 契约。
+// 它同时是插件的 API：插件产出 LiveViewData，动作（工具条按钮、输入框发送）
+// 统一走 Action，前端零逻辑渲染。
+package contract
+
+// Session 是会话列表里的一行。
+type Session struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	TabName    string `json:"tabName"`
+	WindowID   int    `json:"windowId"`
+	WindowName string `json:"windowName"`
+	TabIndex   int    `json:"tabIndex"`
+	PaneIndex  int    `json:"paneIndex"`
+	TTY        string `json:"tty"`
+	Profile    string `json:"profile"`
+	CWD        string `json:"cwd"`
+	Processing bool   `json:"processing"`
+	AtPrompt   bool   `json:"atPrompt"`
+	Selected   bool   `json:"selected"`
+	// Plugin 是认领该会话的插件 ID（如 "shell"）。
+	Plugin string `json:"plugin"`
+}
+
+type SessionList struct {
+	Running  bool      `json:"running"`
+	Sessions []Session `json:"sessions"`
+}
+
+// Action 是前端发回服务端的操作。工具条按钮内嵌一个 Action，
+// 与输入框发送共用同一条执行管线。
+type Action struct {
+	Kind      string `json:"kind"` // send | key | cd | focus
+	SessionID string `json:"sessionId,omitempty"`
+	Text      string `json:"text,omitempty"`
+	Key       string `json:"key,omitempty"`
+	Path      string `json:"path,omitempty"`
+	// Enter 仅 send 使用：nil 视为 true。
+	Enter *bool `json:"enter,omitempty"`
+}
+
+// ToolbarItem 是输入框上方工具条的一个按钮。可见性由服务端插件算好，
+// 前端只渲染收到的条目。按钮要么触发一个服务端 Action，要么打开一个
+// 前端 UI 钩子（Opens，如目录浏览面板），二者互斥。
+type ToolbarItem struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+	// Action 是发回服务端执行的动作。
+	Action *Action `json:"action,omitempty"`
+	// Opens 是前端 UI 钩子（"dir-browser" = 打开目录浏览面板）。
+	Opens string `json:"opens,omitempty"`
+	// Destructive 标记需要二次确认的按钮（预留）。
+	Destructive bool `json:"destructive,omitempty"`
+}
+
+// DirLink 是屏幕文本里可点击跳转的目录。
+type DirLink struct {
+	Text string `json:"text"` // 屏幕上出现的词
+	Path string `json:"path"` // 解析后的绝对路径
+}
+
+// TerminalView 是 kind=terminal 的视图数据。
+type TerminalView struct {
+	Text      string    `json:"text"`
+	Truncated bool      `json:"truncated"`
+	Links     []DirLink `json:"links,omitempty"`
+}
+
+// ChatMessage 是聊天视图里的一条消息（对 claude/codex 等通用）。
+type ChatMessage struct {
+	ID     string `json:"id"`
+	Role   string `json:"role"` // user | assistant | tool
+	Text   string `json:"text"`
+	Name   string `json:"name,omitempty"`    // 工具名
+	Status string `json:"status,omitempty"`  // pending | completed | error
+	Result string `json:"result,omitempty"` // 工具结果
+}
+
+// PromptOption 是 Claude 屏幕上编号菜单的一个选项。
+type PromptOption struct {
+	Key      string `json:"key"`
+	Label    string `json:"label"`
+	Detail   string `json:"detail,omitempty"`
+	Selected bool   `json:"selected"`
+}
+
+// ChatPrompt 是从屏幕解析出的 Claude 权限/确认菜单。
+type ChatPrompt struct {
+	Question string         `json:"question"`
+	Options  []PromptOption `json:"options"`
+	Text     string         `json:"text"` // 上下文（菜单上方的完整框）
+}
+
+// ChatView 是 kind=chat 的视图数据。
+type ChatView struct {
+	Source   string      `json:"source"` // transcript | screen
+	Messages []ChatMessage `json:"messages"`
+	Working  bool        `json:"working"`
+	Mode     string      `json:"mode,omitempty"`
+	Prompt   *ChatPrompt `json:"prompt,omitempty"`
+	// Menu 表示屏幕上有方向键菜单（未能解析为按钮）。
+	Menu bool `json:"menu,omitempty"`
+	// Context 是当前上下文窗口占用。
+	Context *ContextUse `json:"context,omitempty"`
+	Notice  string      `json:"notice,omitempty"`
+}
+
+type ContextUse struct {
+	Used  int64 `json:"used"`
+	Limit int64 `json:"limit"`
+}
+
+// LiveViewData 是 live 推送的核心载荷：插件声明可用呈现 + 各视图数据 + 工具条。
+type LiveViewData struct {
+	Plugin string `json:"plugin"`
+	Views  []string `json:"views"` // 可用呈现，如 ["terminal"] 或 ["chat","terminal"]
+	View   string `json:"view"`    // 默认呈现
+
+	Terminal *TerminalView `json:"terminal,omitempty"`
+	// Chat 是 kind=chat 的数据（claude 插件）。
+	Chat    *ChatView     `json:"chat,omitempty"`
+	Toolbar []ToolbarItem `json:"toolbar"`
+}
+
+// LiveMessage 是 WS 推送给前端的消息。
+type LiveMessage struct {
+	Type      string        `json:"type"` // view | error | beat
+	SessionID string        `json:"sessionId,omitempty"`
+	Data      *LiveViewData `json:"data,omitempty"`
+	Message   string        `json:"message,omitempty"`
+	At        int64         `json:"at"`
+}
+
+// SendInput 是输入框发送的内容。
+type SendInput struct {
+	Text string `json:"text"`
+}
+
+// FolderEntry 是目录浏览接口的一行。
+type FolderEntry struct {
+	Name string `json:"name"`
+	Kind string `json:"kind"` // dir | file
+}
+
+// Folder 是目录浏览接口的响应。
+type Folder struct {
+	Path    string        `json:"path"`
+	Parent  string        `json:"parent,omitempty"`
+	Entries []FolderEntry `json:"entries"`
+}
+
+// 键位集合（与 afkterm 对齐的转义序列在 shell 插件里定义）。
+var Keys = []string{"enter", "tab", "shift-tab", "escape", "ctrl-c", "ctrl-d", "up", "down", "left", "right"}
