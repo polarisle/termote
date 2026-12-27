@@ -46,9 +46,10 @@ type Action struct {
 	Answer *QuestionAnswer `json:"answer,omitempty"`
 	// Files 是附件（send 时由 claude 插件转成路径贴进消息）。
 	Files []Upload `json:"files,omitempty"`
-	// Direction 用于 tab 导航（-1/1）；Name 用于 rename。
+	// Direction 用于 tab 导航（-1/1）；Name 用于 rename；Mode 用于 rewind（code|chat）。
 	Direction int    `json:"direction,omitempty"`
 	Name      string `json:"name,omitempty"`
+	Mode      string `json:"mode,omitempty"`
 }
 
 // QuestionAnswer 是对 AskUserQuestion 对话框的一次应答。

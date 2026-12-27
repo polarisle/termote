@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"io"
 	"os"
 	"path/filepath"
@@ -399,7 +400,33 @@ func (p *Plugin) Exec(ctx context.Context, s *plugin.SessionInfo, a contract.Act
 				return fmt.Errorf("回退菜单里没找到这条消息，请在终端视图手动选择")
 			}
 			if cursor == targetLine {
-				return p.API.SendText(ctx, s.ID, "\r")
+				if err := p.API.SendText(ctx, s.ID, "\r"); err != nil {
+					return err
+				}
+				// 选中消息后 CC 可能追问处理方式（仅对话 / 连代码），
+				// 按用户选择按数字键；没有追问则恢复对话本身就是默认。
+				time.Sleep(500 * time.Millisecond)
+				after, err := p.API.Screen(ctx, s.ID, 30)
+				if err == nil {
+					lower := strings.ToLower(ScreenText(after))
+					if strings.Contains(lower, "conversation") && (strings.Contains(lower, "code") || strings.Contains(lower, "changes")) {
+						digit := "1"
+						if a.Mode == "code" {
+							digit = "2"
+						}
+						// 选项编号以屏幕为准：含 code 字样的那项是几就按几。
+						for _, l := range strings.Split(lower, "\n") {
+							if strings.Contains(l, "code") || strings.Contains(l, "changes") {
+								if m := regexp.MustCompile(`(\d)[.)]`).FindStringSubmatch(l); m != nil {
+									digit = m[1]
+									break
+								}
+							}
+						}
+						return p.API.SendText(ctx, s.ID, digit)
+					}
+				}
+				return nil
 			}
 			delta := targetLine - cursor
 			arrow := "\x1b[A"

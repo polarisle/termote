@@ -62,6 +62,7 @@ export interface Action {
   files?: Upload[]
   direction?: number
   name?: string
+  mode?: string // rewind: code | chat
 }
 
 export interface ToolbarItem {

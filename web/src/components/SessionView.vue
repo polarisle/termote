@@ -121,9 +121,9 @@ function onComposerOpen(hook: string) {
   else if (hook === 'rewind-picker') rewindOpen.value = true
 }
 
-async function rewindTo(text: string) {
+async function rewindTo(text: string, mode: string) {
   rewindOpen.value = false
-  await postAction({ kind: 'rewind-to', sessionId: props.session.id, text })
+  await postAction({ kind: 'rewind-to', sessionId: props.session.id, text, mode })
 }
 
 async function answerQuestion(prompt: string, answer: QuestionAnswer) {
