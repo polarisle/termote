@@ -30,6 +30,7 @@ import (
 	"termote/internal/jxa"
 	"termote/internal/live"
 	"termote/internal/plugin"
+	"termote/internal/plugin/shell"
 )
 
 type Server struct {
@@ -52,6 +53,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/view", s.handleView)
 	mux.HandleFunc("GET /api/fs", s.handleFS)
 	mux.HandleFunc("POST /api/action", s.handleAction)
+	mux.HandleFunc("POST /api/line-op", s.handleLineOp)
 	mux.HandleFunc("GET /api/input-options", s.handleInputOptions)
 	mux.HandleFunc("GET /api/git-branch", s.handleGitBranch)
 	mux.HandleFunc("GET /api/task-output", s.handleTaskOutput)
@@ -263,6 +265,38 @@ func summarizeAgentJSONL(text string) string {
 		b.WriteString("\n")
 	}
 	return b.String()
+}
+
+// ── 行编辑代理（shell 会话的 Tab 补全 / 历史）───────────────────────────────
+
+func (s *Server) handleLineOp(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		SessionID string `json:"sessionId"`
+		Text      string `json:"text"`
+		Op        string `json:"op"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.SessionID == "" {
+		writeErr(w, http.StatusBadRequest, errors.New("bad request"))
+		return
+	}
+	info, ok := s.sessions.Get(req.SessionID)
+	if !ok {
+		writeErr(w, http.StatusNotFound, errors.New("session not found"))
+		return
+	}
+	sp, ok := s.plugins.Resolve(info).(*shell.Plugin)
+	if !ok {
+		writeErr(w, http.StatusBadRequest, errors.New("仅 shell 会话支持行编辑"))
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	line, tail, err := sp.LineOp(ctx, info, req.Text, req.Op)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"line": line, "tail": tail})
 }
 
 // ── 动作执行 ─────────────────────────────────────────────────────────────────

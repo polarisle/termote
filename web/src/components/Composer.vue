@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { uploadFile } from '../api'
+import { lineOp, uploadFile } from '../api'
 import type { InputSkill, ToolbarItem, Upload } from '../types'
 
 const props = defineProps<{
@@ -70,9 +70,46 @@ function onKeydown(e: KeyboardEvent) {
       return
     }
   }
+  // shell 会话：Tab/↑/↓ 代理给真实命令行（补全与历史）。
+  if (!props.isClaude) {
+    if (e.key === 'Tab') {
+      e.preventDefault()
+      void remoteLineOp('tab')
+      return
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      void remoteLineOp('up')
+      return
+    }
+    if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      void remoteLineOp('down')
+      return
+    }
+  }
   if (e.key === 'Enter') {
     e.preventDefault()
     submit()
+  }
+}
+
+// 远端行编辑：同步当前输入 → 执行按键 → 用真实命令行回填输入框。
+const remoteHint = ref<string[]>([])
+const lineBusy = ref(false)
+
+async function remoteLineOp(op: 'tab' | 'up' | 'down') {
+  if (lineBusy.value) return
+  lineBusy.value = true
+  try {
+    const r = await lineOp(props.sessionId, text.value, op)
+    if (r.line) text.value = r.line
+    remoteHint.value = r.tail ?? []
+    if (r.tail?.length) {
+      setTimeout(() => (remoteHint.value = []), 4000)
+    }
+  } finally {
+    lineBusy.value = false
   }
 }
 
@@ -146,6 +183,9 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
         <span class="suggest-cmd">/{{ m.command }}</span>
         <span class="suggest-desc">{{ m.description }}</span>
       </button>
+    </div>
+    <div v-if="remoteHint.length" class="remote-hint">
+      <div v-for="(l, i) in remoteHint" :key="i" class="remote-hint-line">{{ l }}</div>
     </div>
     <div v-if="files.length || uploading || uploadError" class="attach-row">
       <span v-for="(f, i) in files" :key="f.uploadId" class="attach-chip">
@@ -226,6 +266,23 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
 }
 
 .suggest-desc {
+  font-size: 11.5px;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.remote-hint {
+  max-height: 110px;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--border);
+  background: var(--term-bg);
+  padding: 6px 12px;
+}
+
+.remote-hint-line {
+  font-family: ui-monospace, Menlo, monospace;
   font-size: 11.5px;
   color: var(--text-dim);
   white-space: nowrap;

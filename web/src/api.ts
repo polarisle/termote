@@ -46,6 +46,17 @@ export async function fetchTaskOutput(path: string): Promise<string> {
   return (await r.json()).text ?? ''
 }
 
+/** 行编辑代理：把输入框内容同步到真实命令行执行 Tab/↑/↓，读回结果行。 */
+export async function lineOp(sessionId: string, text: string, op: 'tab' | 'up' | 'down'): Promise<{ line: string; tail: string[] }> {
+  const r = await fetch('/api/line-op', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sessionId, text, op }),
+  })
+  if (!r.ok) return { line: text, tail: [] }
+  return r.json()
+}
+
 export async function uploadFile(sessionId: string, file: File): Promise<Upload> {
   const form = new FormData()
   form.append('sessionId', sessionId)

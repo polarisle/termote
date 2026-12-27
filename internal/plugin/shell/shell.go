@@ -11,6 +11,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"regexp"
+	"time"
 	"sort"
 	"strings"
 
@@ -112,7 +113,9 @@ func (p *Plugin) Exec(ctx context.Context, s *plugin.SessionInfo, a contract.Act
 		if a.Enter == nil || *a.Enter {
 			text += "\r"
 		}
-		return p.API.SendText(ctx, s.ID, text)
+		// 先清行（^U）：行内可能已有 Tab 补全同步过去的内容，
+		// 直接粘贴会叠加；清行让发送幂等。
+		return p.API.SendText(ctx, s.ID, "\x15"+text)
 	case "key":
 		seq, ok := keySeqs[a.Key]
 		if !ok {
@@ -219,4 +222,87 @@ func resolveDir(path string) (string, error) {
 
 func shellQuote(path string) string {
 	return "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
+}
+
+// ── 行编辑代理：让真实 shell 做补全/历史 ────────────────────────────────────
+
+var promptTailChars = []string{"❯", "➜", "✗", "%", "$", "#"}
+
+// LineOp 把 web 输入框的当前内容同步到真实命令行，执行一次行编辑键
+// （Tab 补全 / ↑↓ 历史），再把屏幕上的当前行读回来。
+// shell 是唯一的补全引擎，web 输入框只是它的代理。
+func (p *Plugin) LineOp(ctx context.Context, s *plugin.SessionInfo, text, op string) (line string, tail []string, err error) {
+	var key string
+	switch op {
+	case "tab":
+		key = "\t"
+	case "up":
+		key = "\x1b[A"
+	case "down":
+		key = "\x1b[B"
+	default:
+		return "", nil, fmt.Errorf("unsupported line op %q", op)
+	}
+	// 清行 → 同步输入框内容 → 按键。
+	if err := p.API.SendText(ctx, s.ID, "\x15"); err != nil {
+		return "", nil, err
+	}
+	if text != "" {
+		if err := p.API.SendText(ctx, s.ID, "\x1b[200~"+text+"\x1b[201~"); err != nil {
+			return "", nil, err
+		}
+		time.Sleep(80 * time.Millisecond)
+	}
+	if err := p.API.SendText(ctx, s.ID, key); err != nil {
+		return "", nil, err
+	}
+	// 等补全/历史回显（zsh 补全菜单绘制需要一点时间）。
+	time.Sleep(250 * time.Millisecond)
+	screen, err := p.API.Screen(ctx, s.ID, 30)
+	if err != nil {
+		return "", nil, err
+	}
+	line, tail = parseCommandLine(screen)
+	// 提示符路径装饰剥离需要会话 cwd。
+	if strings.HasPrefix(line, "~") {
+		line = strings.TrimSpace(line[1:])
+	} else if s != nil && s.CWD != "" && strings.HasPrefix(line, s.CWD) {
+		line = strings.TrimSpace(line[len(s.CWD):])
+	}
+	return line, tail, nil
+}
+
+// parseCommandLine 从屏幕取"提示符所在的命令行"与其上方几行（补全菜单等）。
+func parseCommandLine(screen string) (line string, tail []string) {
+	lines := strings.Split(screen, "\n")
+	end := len(lines) - 1
+	for end >= 0 && strings.TrimSpace(lines[end]) == "" {
+		end--
+	}
+	if end < 0 {
+		return "", nil
+	}
+	cmd := lines[end]
+	cut, cutLen := -1, 0
+	for _, ch := range promptTailChars {
+		if i := strings.LastIndex(cmd, ch); i > cut {
+			cut, cutLen = i, len(ch)
+		}
+	}
+	if cut >= 0 {
+		cmd = cmd[cut+cutLen:]
+	}
+	line = strings.TrimSpace(cmd)
+	if end > 0 {
+		n := 5
+		if end < n {
+			n = end
+		}
+		for _, l := range lines[end-n : end] {
+			if trimmed := strings.TrimSpace(l); trimmed != "" {
+				tail = append(tail, l)
+			}
+		}
+	}
+	return line, tail
 }
