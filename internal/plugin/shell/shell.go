@@ -91,8 +91,12 @@ func (p *Plugin) toolbar(s *plugin.SessionInfo) []contract.ToolbarItem {
 		}
 	}
 	return []contract.ToolbarItem{
-		// composer 行内按钮：目录跳转。
-		{ID: "cd", Label: "shell", Placement: "composer", Opens: "dir-browser"},
+		// composer 行内按钮：常用操作（菜单形式，跳转目录是其中一项）。
+		{ID: "shell", Label: "shell", Placement: "composer",
+			Menu: []contract.ToolbarItem{
+				{ID: "cd", Label: "cd", Detail: "跳转到指定目录", Opens: "dir-browser"},
+			},
+		},
 		key("esc", "esc", "escape"),
 		key("ctrl-c", "^C", "ctrl-c"),
 		key("up", "↑", "up"),
