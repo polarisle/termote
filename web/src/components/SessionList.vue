@@ -27,17 +27,9 @@ const shown = computed(() => {
   }
 })
 
-function groups(sessions: Session[]): { windowId: number; items: Session[] }[] {
-  const out: { windowId: number; items: Session[] }[] = []
-  for (const s of sessions) {
-    let g = out.find((x) => x.windowId === s.windowId)
-    if (!g) {
-      g = { windowId: s.windowId, items: [] }
-      out.push(g)
-    }
-    g.items.push(s)
-  }
-  return out
+// 行间都画分隔线；同一 tab 的分屏之间用缩进的次级线。
+function dividerClass(prev: Session, cur: Session): string {
+  return prev.windowId === cur.windowId && prev.tabIndex === cur.tabIndex ? 'sub' : ''
 }
 </script>
 
@@ -53,11 +45,9 @@ function groups(sessions: Session[]): { windowId: number; items: Session[] }[] {
     <div v-if="!shown.length" class="sparse">
       {{ filter === 'blocked' ? '没有等待确认的会话' : '没有找到 iTerm2 会话' }}
     </div>
-    <template v-for="(g, gi) in groups(shown)" :key="g.windowId">
-      <div v-if="gi > 0" class="window-divider" />
+    <template v-for="(s, i) in shown" :key="s.id">
+      <div v-if="i > 0" class="window-divider" :class="dividerClass(shown[i - 1], s)" />
       <button
-        v-for="s in g.items"
-        :key="s.id"
         class="session-row"
         :class="{ active: s.id === selectedId }"
         @click="emit('select', s.id)"
