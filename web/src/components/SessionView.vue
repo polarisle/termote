@@ -11,7 +11,6 @@ import DirBrowser from './DirBrowser.vue'
 const props = defineProps<{
   session: Session
   view: LiveViewData | null
-  connected: boolean
 }>()
 
 const emit = defineEmits<{ back: [] }>()
@@ -121,7 +120,6 @@ async function submitRename() {
         </button>
       </template>
       <button class="icon-btn" @click="menuOpen = !menuOpen">⋯</button>
-      <span class="conn-dot" :class="{ on: connected }" />
     </div>
 
     <div v-if="menuOpen" class="menu-sheet-mask" @click.self="menuOpen = false">
