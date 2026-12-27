@@ -50,7 +50,6 @@ function goUp() {
   <div class="modal-mask" @click.self="emit('close')">
     <div class="modal">
       <div class="modal-head">
-        <button v-if="folder?.parent" class="icon-btn" @click="load(folder.parent)">‹</button>
         <div class="modal-path">{{ path.replace(/^\/Users\/[^/]+/, '~') }}</div>
         <button class="icon-btn" @click="emit('close')">✕</button>
       </div>
