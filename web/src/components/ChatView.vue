@@ -161,7 +161,13 @@ function ans(a: QuestionAnswer) {
       <span v-else-if="view.menu" class="status-text need">屏幕上有菜单</span>
       <span v-else class="status-text">空闲</span>
       <span v-if="view.context" class="status-ctx" :class="{ hot: ctxHot(view.context) }">{{ ctxText(view.context) }}</span>
-      <button v-if="view.model || view.context || view.mode" class="info-btn" title="会话信息" @click.stop="toggleInfo">⋯</button>
+      <button v-if="view.model || view.context || view.mode" class="info-btn" title="会话信息" @click.stop="toggleInfo">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+          <circle cx="5" cy="12" r="1.9" fill="currentColor" />
+          <circle cx="12" cy="12" r="1.9" fill="currentColor" />
+          <circle cx="19" cy="12" r="1.9" fill="currentColor" />
+        </svg>
+      </button>
       <div v-if="infoOpen" class="info-popover" @click.stop>
         <div class="info-row">
           <span class="info-label">目录</span>
@@ -356,10 +362,10 @@ function ans(a: QuestionAnswer) {
 
 .info-btn {
   flex: none;
+  display: inline-flex;
+  align-items: center;
   color: var(--text-dim);
-  padding: 0 2px;
-  font-size: 15px;
-  line-height: 1;
+  padding: 2px 4px;
 }
 
 .chat-status {

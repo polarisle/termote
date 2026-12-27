@@ -138,7 +138,13 @@ async function submitRename() {
           {{ kind === 'chat' ? '聊天' : '终端' }}
         </button>
       </template>
-      <button class="icon-btn" @click="menuOpen = !menuOpen">⋯</button>
+      <button class="icon-btn" title="更多" @click="menuOpen = !menuOpen">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+          <circle cx="5" cy="12" r="1.9" fill="currentColor" />
+          <circle cx="12" cy="12" r="1.9" fill="currentColor" />
+          <circle cx="19" cy="12" r="1.9" fill="currentColor" />
+        </svg>
+      </button>
     </div>
 
     <div v-if="menuOpen" class="menu-sheet-mask" @click.self="menuOpen = false">
