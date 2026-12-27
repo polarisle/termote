@@ -38,7 +38,9 @@ func main() {
 	)
 	sessions := server.NewSessionCache(api, plugins, log)
 	hub := live.NewHub(api, plugins, sessions, log)
-	srv := server.New(api, plugins, sessions, hub, log, *webDist)
+	attention := server.NewAttention(api, sessions, hub, log)
+	attention.Start(ctx)
+	srv := server.New(api, plugins, sessions, hub, attention, log, *webDist)
 
 	sessions.Start(ctx)
 

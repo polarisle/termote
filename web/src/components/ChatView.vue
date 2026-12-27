@@ -1,9 +1,17 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue'
+import MarkdownIt from 'markdown-it'
 import type { ChatView as ChatViewData } from '../types'
 
 const props = defineProps<{ view: ChatViewData }>()
 const emit = defineEmits<{ option: [key: string] }>()
+
+// html:false 转义原始 HTML；breaks 把单换行渲染成 <br>，适合聊天。
+const md = new MarkdownIt({ html: false, breaks: true, linkify: true })
+
+function render(text: string): string {
+  return md.render(text)
+}
 
 const expanded = ref(new Set<string>())
 const scroller = ref<HTMLElement | null>(null)
@@ -50,8 +58,8 @@ function ctxPercent(c: { used: number; limit: number }): string {
         <!-- 用户消息：右侧气泡 -->
         <div v-if="m.role === 'user'" class="bubble">{{ m.text }}</div>
 
-        <!-- 助手消息：正文 -->
-        <div v-else-if="m.role === 'assistant'" class="assistant-text">{{ m.text }}</div>
+        <!-- 助手消息：Markdown 渲染 -->
+        <div v-else-if="m.role === 'assistant'" class="assistant-text md" v-html="render(m.text)"></div>
 
         <!-- 工具调用：紧凑一行，点击展开 -->
         <button v-else class="tool-row" :class="m.status" @click="toggle(m.id)">

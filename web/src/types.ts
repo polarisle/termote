@@ -15,6 +15,8 @@ export interface Session {
   atPrompt: boolean
   selected: boolean
   plugin: string
+  attention?: 'blocked' | 'done'
+  ask?: string
 }
 
 export interface SessionList {

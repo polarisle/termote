@@ -20,6 +20,10 @@ type Session struct {
 	Selected   bool   `json:"selected"`
 	// Plugin 是认领该会话的插件 ID（如 "shell"）。
 	Plugin string `json:"plugin"`
+	// Attention："blocked"（agent 在等确认）或 "done"（回合结束待查看）。
+	Attention string `json:"attention,omitempty"`
+	// Ask 是 blocked 时屏幕上的问题。
+	Ask string `json:"ask,omitempty"`
 }
 
 type SessionList struct {

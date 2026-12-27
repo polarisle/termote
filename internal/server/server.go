@@ -33,16 +33,17 @@ import (
 )
 
 type Server struct {
-	api      *itermapi.Client
-	plugins  *plugin.Registry
-	sessions *SessionCache
-	hub      *live.Hub
-	log      *slog.Logger
-	webDist  string
+	api       *itermapi.Client
+	plugins   *plugin.Registry
+	sessions  *SessionCache
+	hub       *live.Hub
+	attention *Attention
+	log       *slog.Logger
+	webDist   string
 }
 
-func New(api *itermapi.Client, plugins *plugin.Registry, sessions *SessionCache, hub *live.Hub, log *slog.Logger, webDist string) *Server {
-	return &Server{api: api, plugins: plugins, sessions: sessions, hub: hub, log: log, webDist: webDist}
+func New(api *itermapi.Client, plugins *plugin.Registry, sessions *SessionCache, hub *live.Hub, attention *Attention, log *slog.Logger, webDist string) *Server {
+	return &Server{api: api, plugins: plugins, sessions: sessions, hub: hub, attention: attention, log: log, webDist: webDist}
 }
 
 func (s *Server) Handler() http.Handler {
@@ -69,7 +70,11 @@ func writeErr(w http.ResponseWriter, status int, err error) {
 }
 
 func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, s.sessions.List())
+	list := s.sessions.List()
+	if s.attention != nil {
+		s.attention.Merge(list.Sessions)
+	}
+	writeJSON(w, http.StatusOK, list)
 }
 
 // ── 一次性视图读取（调试与初始化用） ─────────────────────────────────────────
@@ -293,6 +298,9 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			client.sub[msg.SessionID] = true
+			if s.attention != nil {
+				s.attention.MarkViewed(msg.SessionID)
+			}
 			s.hub.Subscribe(msg.SessionID, client)
 		case "unsubscribe":
 			if !client.sub[msg.SessionID] {

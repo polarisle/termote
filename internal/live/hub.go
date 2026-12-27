@@ -234,6 +234,14 @@ func (h *Hub) tick(sessionID string) {
 	h.schedule(sessionID, delay)
 }
 
+// Watching 报告某会话是否正被至少一个客户端观看。
+func (h *Hub) Watching(sessionID string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	w := h.watches[sessionID]
+	return w != nil && len(w.clients) > 0
+}
+
 func (h *Hub) errorMsg(sessionID, text string) contract.LiveMessage {
 	return contract.LiveMessage{Type: "error", SessionID: sessionID, Message: text, At: time.Now().UnixMilli()}
 }
