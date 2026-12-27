@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { uploadFile } from '../api'
 import type { InputSkill, ToolbarItem, Upload } from '../types'
 
@@ -114,6 +114,23 @@ function tapMenuItem(item: ToolbarItem) {
   // 切换类项（KeepOpen）不关闭菜单，可即时看到状态更新。
   if (!item.keepOpen) menuFor.value = null
 }
+
+// 点击面板/触发按钮之外任意处关闭 popover。
+function onDocClick(e: Event) {
+  const t = e.target as HTMLElement | null
+  if (t && t.closest('.composer-item-wrap')) return
+  menuFor.value = null
+}
+
+watch(
+  menuFor,
+  (v) => {
+    if (v) document.addEventListener('click', onDocClick)
+    else document.removeEventListener('click', onDocClick)
+  },
+)
+
+onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
 </script>
 
 <template>

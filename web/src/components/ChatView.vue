@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import MarkdownIt from 'markdown-it'
 import type { ChatMessage, ChatView as ChatViewData, QuestionAnswer } from '../types'
 import { fetchGitBranch } from '../api'
@@ -140,6 +140,23 @@ async function toggleInfo() {
     branchLoading.value = false
   }
 }
+
+// 点击面板/触发按钮之外任意处关闭。
+function onInfoDocClick(e: Event) {
+  const t = e.target as HTMLElement | null
+  if (t && t.closest('.chat-status')) return
+  infoOpen.value = false
+}
+
+watch(
+  infoOpen,
+  (v) => {
+    if (v) document.addEventListener('click', onInfoDocClick)
+    else document.removeEventListener('click', onInfoDocClick)
+  },
+)
+
+onBeforeUnmount(() => document.removeEventListener('click', onInfoDocClick))
 
 const shortCwd = computed(() => (props.cwd ?? '').replace(/^\/Users\/[^/]+/, '~'))
 
