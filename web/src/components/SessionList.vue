@@ -26,6 +26,22 @@ const shown = computed(() => {
     return s.attention === 'blocked' ? 2 : s.attention === 'done' ? 1 : 0
   }
 })
+
+// 以 window 为单位分组（组内保持排序，组间按窗口号）。
+const windowGroups = computed(() => {
+  const byWin = new Map<number, Session[]>()
+  for (const s of shown.value) {
+    let g = byWin.get(s.windowId)
+    if (!g) {
+      g = []
+      byWin.set(s.windowId, g)
+    }
+    g.push(s)
+  }
+  return [...byWin.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([windowId, items]) => ({ windowId, items }))
+})
 </script>
 
 <template>
@@ -40,8 +56,10 @@ const shown = computed(() => {
     <div v-if="!shown.length" class="sparse">
       {{ filter === 'blocked' ? '没有等待确认的会话' : '没有找到 iTerm2 会话' }}
     </div>
-    <template v-for="s in shown" :key="s.id">
+    <div v-for="g in windowGroups" :key="g.windowId" class="window-card">
       <button
+        v-for="s in g.items"
+        :key="s.id"
         class="session-row"
         :class="{ active: s.id === selectedId }"
         @click="emit('select', s.id)"
@@ -58,11 +76,20 @@ const shown = computed(() => {
         </span>
         <span class="session-pos">{{ s.tabIndex }}·{{ s.paneIndex }}</span>
       </button>
-    </template>
+    </div>
   </div>
 </template>
 
 <style scoped>
+/* 以 window 为单位的分组卡片 */
+.window-card {
+  background: var(--glass-soft);
+  box-shadow: var(--rim);
+  border-radius: 14px;
+  padding: 4px;
+  margin-bottom: 10px;
+}
+
 .list-filter {
   display: flex;
   gap: 8px;
