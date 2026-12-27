@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { lineOp, uploadFile } from '../api'
+import { lineOp, postAction, uploadFile } from '../api'
 import type { InputSkill, ToolbarItem, Upload } from '../types'
 
 const props = defineProps<{
@@ -138,6 +138,8 @@ watch(text, () => nextTick(autoResize))
 onMounted(autoResize)
 
 function clearInput() {
+  // 联动清空真实输入框（^U 对空输入是无害的空操作）。
+  void postAction({ kind: 'key', sessionId: props.sessionId, key: 'ctrl-u' })
   text.value = ''
   showSuggest.value = false
   nextTick(() => inputEl.value?.focus())

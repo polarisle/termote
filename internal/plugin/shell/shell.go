@@ -34,6 +34,7 @@ var keySeqs = map[string]string{
 	"shift-tab": "\x1b[Z",
 	"escape":    "\x1b",
 	"ctrl-c":    "\x03",
+	"ctrl-u":    "\x15",
 	"ctrl-d":    "\x04",
 	"up":        "\x1b[A",
 	"down":      "\x1b[B",

@@ -32,7 +32,7 @@ const (
 
 var keySeqs = map[string]string{
 	"enter": "\r", "tab": "\t", "shift-tab": "\x1b[Z", "escape": "\x1b",
-	"ctrl-c": "\x03", "ctrl-d": "\x04",
+	"ctrl-c": "\x03", "ctrl-d": "\x04", "ctrl-u": "\x15",
 	"up": "\x1b[A", "down": "\x1b[B", "right": "\x1b[C", "left": "\x1b[D",
 	"1": "1", "2": "2", "3": "3", "4": "4", "5": "5",
 	"6": "6", "7": "7", "8": "8", "9": "9",
