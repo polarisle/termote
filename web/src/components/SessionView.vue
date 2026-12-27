@@ -289,16 +289,16 @@ async function submitRename() {
   right: 10px;
 }
 
+/* tab 弱化为标签形式：纯文本 + 当前项下划线 */
 .tab-chip {
   flex: none;
   display: inline-flex;
   align-items: center;
   gap: 5px;
   max-width: 150px;
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: var(--glass-soft);
-  box-shadow: var(--rim);
+  padding: 4px 8px;
+  border-radius: 8px;
+  border-bottom: 2px solid transparent;
   font-size: 12px;
   color: var(--text-dim);
   white-space: nowrap;
@@ -307,8 +307,8 @@ async function submitRename() {
 }
 
 .tab-chip.on {
-  background: var(--accent-dim);
-  color: #fff;
+  color: var(--text);
+  border-bottom-color: var(--accent);
 }
 
 .tab-dot {
