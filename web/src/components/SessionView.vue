@@ -75,8 +75,8 @@ const composerRef = ref<InstanceType<typeof Composer> | null>(null)
 
 async function onToolbar(item: { id?: string; action?: import('../types').Action }) {
   if (!item.action) return
-  // CC 的 ↑/↓ 走行编辑代理：历史召回并读回到输入框（裸按键看不见效果）。
-  if ((item.id === 'up' || item.id === 'down') && isClaude.value) {
+  // ↑/↓ 走行编辑代理：历史召回并读回到输入框（裸按键在终端侧，看不见）。
+  if (item.id === 'up' || item.id === 'down') {
     void composerRef.value?.remoteLineOp(item.id)
     return
   }
