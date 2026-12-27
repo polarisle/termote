@@ -172,18 +172,18 @@ async function submitRename() {
     </div>
 
     <div v-if="windowTabs.length > 1" class="tab-strip">
-      <!-- 占位块：让第一行 tab 避开右上角的切换器，后续行可用全宽 -->
-      <div v-if="(view?.views.length ?? 0) > 1" class="switch-spacer" aria-hidden="true" />
-      <button
-        v-for="t in windowTabs"
-        :key="t.id"
-        class="tab-chip"
-        :class="{ on: t.id === session.id }"
-        @click="t.id !== session.id && emit('switch', t.id)"
-      >
-        <span v-if="t.attention === 'blocked'" class="tab-dot need" />
-        {{ t.tabName || t.name || `Tab ${t.tabIndex}` }}
-      </button>
+      <div class="tabs-flow">
+        <button
+          v-for="t in windowTabs"
+          :key="t.id"
+          class="tab-chip"
+          :class="{ on: t.id === session.id }"
+          @click="t.id !== session.id && emit('switch', t.id)"
+        >
+          <span v-if="t.attention === 'blocked'" class="tab-dot need" />
+          {{ t.tabName || t.name || `Tab ${t.tabIndex}` }}
+        </button>
+      </div>
       <div v-if="(view?.views.length ?? 0) > 1" class="view-switch tab-strip-switch">
         <button
           v-for="kind in view!.views"
@@ -262,12 +262,11 @@ async function submitRename() {
 </template>
 
 <style scoped>
-/* 同窗口 tab 条（多 tab 时标题栏下）：tab 换行，切换器固定右上角 */
+/* 同窗口 tab 条（多 tab 时标题栏下）：左列 tab 换行，右列切换器固定右上 */
 .tab-strip {
-  position: relative;
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  align-items: flex-start;
+  gap: 8px;
   padding: 7px 10px;
   border-bottom: 1px solid var(--border);
   background: linear-gradient(180deg, rgba(26, 33, 45, 0.4), rgba(22, 28, 38, 0.3));
@@ -275,18 +274,16 @@ async function submitRename() {
   backdrop-filter: blur(16px) saturate(170%);
 }
 
-.switch-spacer {
-  flex: none;
-  width: 96px;
-  height: 28px;
-  margin-left: auto;
-  order: -1;
+.tabs-flow {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .tab-strip-switch {
-  position: absolute;
-  top: 7px;
-  right: 10px;
+  flex: none;
 }
 
 .tab-chip {
