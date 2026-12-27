@@ -40,6 +40,12 @@ export async function fetchGitBranch(sessionId: string): Promise<string> {
   return (await r.json()).branch ?? ''
 }
 
+export async function fetchTaskOutput(path: string): Promise<string> {
+  const r = await fetch(`/api/task-output?path=${encodeURIComponent(path)}`)
+  if (!r.ok) return ''
+  return (await r.json()).text ?? ''
+}
+
 export async function uploadFile(sessionId: string, file: File): Promise<Upload> {
   const form = new FormData()
   form.append('sessionId', sessionId)

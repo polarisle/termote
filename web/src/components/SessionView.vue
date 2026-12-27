@@ -7,6 +7,7 @@ import Composer from './Composer.vue'
 import TerminalView from './TerminalView.vue'
 import ChatView from './ChatView.vue'
 import DirBrowser from './DirBrowser.vue'
+import TaskPanel from './TaskPanel.vue'
 
 const props = defineProps<{
   session: Session
@@ -88,10 +89,11 @@ async function pickOption(key: string) {
   await postAction({ kind: 'claude-option', sessionId: props.session.id, key })
 }
 
-// 打开 Claude Code 的后台任务管理面板（↓），并切到终端视图观看。
-async function openTasks() {
-  switchView('terminal')
-  await postAction({ kind: 'key', sessionId: props.session.id, key: 'down' })
+// 打开后台任务面板（transcript 解析的结构化卡片）。
+const tasksOpen = ref(false)
+
+function openTasks() {
+  tasksOpen.value = true
 }
 
 async function answerQuestion(prompt: string, answer: QuestionAnswer) {
@@ -207,6 +209,12 @@ async function submitRename() {
       :start-path="session.cwd || '/'"
       @close="browserOpen = false"
       @cd="cd"
+    />
+
+    <TaskPanel
+      v-if="tasksOpen"
+      :tasks="view?.chat?.tasks ?? []"
+      @close="tasksOpen = false"
     />
   </div>
 </template>

@@ -264,6 +264,132 @@ func truthy(v any) bool {
 	return ok && b
 }
 
+// ParseTasks 从活动分支解析后台任务：run_in_background 的 Bash（shell）
+// 与 Task/Agent 调用（agent）。状态随 tool_result 更新。
+func ParseTasks(text, sessionID string) []contract.BackgroundTask {
+	records, uuidIndex := parseRecords(text, sessionID)
+	chain := activeChain(records, uuidIndex)
+	tasks := map[string]*contract.BackgroundTask{}
+	var order []string
+	for i, r := range records {
+		if idx, ok := uuidIndex[r.uuid]; !ok || idx != i {
+			continue
+		}
+		if !chain[r.uuid] || truthy(r.raw["isMeta"]) {
+			continue
+		}
+		m := obj(r.raw["message"])
+		if m == nil {
+			continue
+		}
+		blocks, _ := m["content"].([]any)
+		for _, rawBlock := range blocks {
+			b := obj(rawBlock)
+			if b == nil {
+				continue
+			}
+			switch b["type"] {
+			case "tool_use":
+				name, _ := b["name"].(string)
+				bid, _ := b["id"].(string)
+				if bid == "" {
+					continue
+				}
+				input := obj(b["input"])
+				var task *contract.BackgroundTask
+				switch {
+				case name == "Bash" && input != nil && truthy(input["run_in_background"]):
+					cmd, _ := input["command"].(string)
+					if len(cmd) > 200 {
+						cmd = cmd[:200]
+					}
+					task = &contract.BackgroundTask{ID: bid, Kind: "shell", Name: cmd, Status: "running"}
+				case name == "Task" || name == "Agent":
+					desc, _ := input["description"].(string)
+					if desc == "" {
+						desc, _ = input["prompt"].(string)
+					}
+					if len(desc) > 200 {
+						desc = desc[:200]
+					}
+					task = &contract.BackgroundTask{ID: bid, Kind: "agent", Name: desc, Status: "running"}
+				}
+				if task != nil {
+					if _, dup := tasks[bid]; !dup {
+						tasks[bid] = task
+						order = append(order, bid)
+					}
+				}
+			case "tool_result":
+				tid, _ := b["tool_use_id"].(string)
+				if t, ok := tasks[tid]; ok && t.Status == "running" {
+					content := plainText(b["content"])
+					// 后台 shell 的 tool_result 是启动回执（含输出文件路径），
+					// 不是最终结果；完成信号来自 task-notification。
+					if m := bgOutputRe.FindStringSubmatch(content); m != nil {
+						// 句尾标点会被 \S+ 吞进来，剥掉。
+						t.OutputPath = strings.TrimRight(m[1], ".,;:)")
+						continue
+					}
+					if truthy(b["is_error"]) {
+						t.Status = "error"
+					} else {
+						t.Status = "completed"
+					}
+					t.Result = bounded(content)
+				}
+			}
+		}
+		// task-notification：后台命令完成的信号（含命令名）。
+		if r.raw["type"] == "user" {
+			if text, ok := m["content"].(string); ok && strings.Contains(text, "<task-notification>") {
+				applyTaskNotification(tasks, text)
+			}
+		}
+	}
+
+	// 只留最近的若干条，新任务在后。
+	if len(order) > 20 {
+		order = order[len(order)-20:]
+	}
+	out := make([]contract.BackgroundTask, 0, len(order))
+	for _, id := range order {
+		out = append(out, *tasks[id])
+	}
+	return out
+}
+
+var (
+	bgOutputRe  = regexp.MustCompile(`Output is being written to: (\S+)`)
+	bgFinishRe  = regexp.MustCompile(`(?s)Background command\s+"(.*?)"\s+([\s\S]*)`)
+	bgStatusRe  = regexp.MustCompile(`(?s)<status>(.*?)</status>`)
+	bgSummaryRe = regexp.MustCompile(`(?s)<summary>(.*?)</summary>`)
+)
+
+// applyTaskNotification 用 task-notification 把对应的后台 shell 标记完成。
+func applyTaskNotification(tasks map[string]*contract.BackgroundTask, text string) {
+	m := bgFinishRe.FindStringSubmatch(tag(text, "summary"))
+	if m == nil {
+		return
+	}
+	cmd, tail := m[1], strings.TrimSpace(m[2])
+	for _, t := range tasks {
+		if t.Kind == "shell" && t.Status == "running" && (t.Name == cmd || strings.HasSuffix(t.Name, cmd)) {
+			if s := tag(text, "status"); s != "" && s != "completed" {
+				t.Status = "error"
+			} else {
+				t.Status = "completed"
+			}
+			if detail := tag(text, "result"); detail != "" {
+				t.Result = bounded(detail)
+			} else if tail != "" {
+				t.Result = bounded(tail)
+			}
+			return
+		}
+	}
+}
+
 // activeChain 构建“活动分支”的 uuid 集合：最后一条 user/assistant 沿
 // parentUuid 回溯（回退留下的过期回合不在链上）。
 func activeChain(records []record, uuidIndex map[string]int) map[string]bool {

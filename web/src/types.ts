@@ -170,6 +170,15 @@ export interface InputSkill {
   source: string
 }
 
+export interface BackgroundTask {
+  id: string
+  kind: 'shell' | 'agent'
+  name: string
+  status: 'running' | 'completed' | 'error'
+  result?: string
+  outputPath?: string
+}
+
 export interface ChatView {
   source: 'transcript' | 'screen'
   messages: ChatMessage[]
@@ -180,6 +189,7 @@ export interface ChatView {
   menu?: boolean
   shells?: number
   agents?: number
+  tasks?: BackgroundTask[]
   context?: ContextUse
   model?: string
   notice?: string

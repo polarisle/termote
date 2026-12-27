@@ -128,6 +128,17 @@ type ChatPrompt struct {
 	Text     string         `json:"text"` // 上下文（菜单上方的完整框）
 }
 
+// BackgroundTask 是一个后台任务（shell 或 agent），来自 transcript。
+type BackgroundTask struct {
+	ID     string `json:"id"`
+	Kind   string `json:"kind"` // shell | agent
+	Name   string `json:"name"` // shell: 命令；agent: description
+	Status string `json:"status"` // running | completed | error
+	Result string `json:"result,omitempty"`
+	// OutputPath 是后台 shell 的输出文件（Claude Code 写盘），面板实时读。
+	OutputPath string `json:"outputPath,omitempty"`
+}
+
 // ChatView 是 kind=chat 的视图数据。
 type ChatView struct {
 	Source   string      `json:"source"` // transcript | screen
@@ -142,6 +153,8 @@ type ChatView struct {
 	// Shells / Agents 是后台任务计数（来自状态行），点击可打开管理面板。
 	Shells int `json:"shells,omitempty"`
 	Agents int `json:"agents,omitempty"`
+	// Tasks 是后台任务列表（来自 transcript：后台 Bash 与 Task 调用）。
+	Tasks []BackgroundTask `json:"tasks,omitempty"`
 	// Context 是当前上下文窗口占用。
 	Context *ContextUse `json:"context,omitempty"`
 	// Model 是当前使用的模型（来自 transcript 最新 assistant 记录）。

@@ -54,6 +54,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/action", s.handleAction)
 	mux.HandleFunc("GET /api/input-options", s.handleInputOptions)
 	mux.HandleFunc("GET /api/git-branch", s.handleGitBranch)
+	mux.HandleFunc("GET /api/task-output", s.handleTaskOutput)
 	mux.HandleFunc("POST /api/upload", s.handleUpload)
 	mux.HandleFunc("GET /ws", s.handleWS)
 	mux.HandleFunc("/", s.handleStatic)
@@ -144,6 +145,36 @@ func (s *Server) handleGitBranch(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"branch": branch})
+}
+
+// ── 后台任务输出（Claude Code 写盘的 .output 文件，面板实时读）──────────────
+
+func (s *Server) handleTaskOutput(w http.ResponseWriter, r *http.Request) {
+	path := r.URL.Query().Get("path")
+	// 只允许 Claude Code 自己的任务输出目录，末尾 32KB。
+	if !strings.HasPrefix(path, "/private/tmp/claude-") && !strings.HasPrefix(path, "/tmp/claude-") {
+		writeErr(w, http.StatusForbidden, errors.New("not a claude task output file"))
+		return
+	}
+	info, err := os.Stat(path)
+	if err != nil || info.IsDir() {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	defer f.Close()
+	const tail = 32 * 1024
+	start := int64(0)
+	if info.Size() > tail {
+		start = info.Size() - tail
+	}
+	buf := make([]byte, info.Size()-start)
+	_, _ = f.ReadAt(buf, start)
+	writeJSON(w, http.StatusOK, map[string]any{"text": string(buf), "size": info.Size()})
 }
 
 // ── 动作执行 ─────────────────────────────────────────────────────────────────

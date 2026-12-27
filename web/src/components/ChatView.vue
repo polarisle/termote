@@ -180,7 +180,7 @@ function ans(a: QuestionAnswer) {
       <button
         v-if="view.shells"
         class="status-task"
-        title="点击打开后台任务管理面板（终端视图）"
+        title="点击查看后台任务"
         @click.stop="emit('openTasks')"
       >
         {{ view.shells }} shell{{ view.shells > 1 ? 's' : '' }}
@@ -188,7 +188,7 @@ function ans(a: QuestionAnswer) {
       <button
         v-if="view.agents"
         class="status-task"
-        title="点击打开后台任务管理面板（终端视图）"
+        title="点击查看后台任务"
         @click.stop="emit('openTasks')"
       >
         {{ view.agents }} agent{{ view.agents > 1 ? 's' : '' }}
