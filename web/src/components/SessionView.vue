@@ -8,6 +8,7 @@ import TerminalView from './TerminalView.vue'
 import ChatView from './ChatView.vue'
 import DirBrowser from './DirBrowser.vue'
 import TaskPanel from './TaskPanel.vue'
+import RewindPicker from './RewindPicker.vue'
 
 const props = defineProps<{
   session: Session
@@ -110,6 +111,19 @@ const tasksOpen = ref(false)
 
 function openTasks() {
   tasksOpen.value = true
+}
+
+// 历史回溯选择器。
+const rewindOpen = ref(false)
+
+function onComposerOpen(hook: string) {
+  if (hook === 'dir-browser') browserOpen.value = true
+  else if (hook === 'rewind-picker') rewindOpen.value = true
+}
+
+async function rewindTo(text: string) {
+  rewindOpen.value = false
+  await postAction({ kind: 'rewind-to', sessionId: props.session.id, text })
 }
 
 async function answerQuestion(prompt: string, answer: QuestionAnswer) {
@@ -243,7 +257,7 @@ async function submitRename() {
       :composer-items="composerItems"
       @send="send"
       @action="onComposerAction"
-      @open="(hook) => hook === 'dir-browser' && (browserOpen = true)"
+      @open="onComposerOpen"
       :placeholder="isClaude ? '发送给 Claude…（/ 看技能）' : session.atPrompt ? '输入命令…' : '注意：前台程序不是 shell'"
     />
 
@@ -258,6 +272,13 @@ async function submitRename() {
       v-if="tasksOpen"
       :tasks="view?.chat?.tasks ?? []"
       @close="tasksOpen = false"
+    />
+
+    <RewindPicker
+      v-if="rewindOpen"
+      :messages="view?.chat?.messages ?? []"
+      @close="rewindOpen = false"
+      @pick="rewindTo"
     />
   </div>
 </template>

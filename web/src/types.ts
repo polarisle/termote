@@ -51,6 +51,7 @@ export interface Action {
     | 'rename'
     | 'claude-option'
     | 'question'
+    | 'rewind-to'
   sessionId?: string
   text?: string
   key?: string

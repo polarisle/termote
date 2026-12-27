@@ -311,7 +311,7 @@ func (p *Plugin) toolbar(s *plugin.SessionInfo, mode string, working bool, quest
 		Menu: []contract.ToolbarItem{
 			{
 				ID: "rewind", Label: "esc esc", Detail: "回到历史对话，从过去分叉",
-				Action: &contract.Action{Kind: "rewind", SessionID: s.ID},
+				Opens: "rewind-picker",
 			},
 			{
 				ID: "clear", Label: "/clear", Detail: "清空上下文，重新开始",
@@ -362,13 +362,56 @@ func (p *Plugin) Exec(ctx context.Context, s *plugin.SessionInfo, a contract.Act
 			return p.API.SendText(ctx, s.ID, "\r")
 		}
 		return nil
-	case "rewind":
-		// 双击 esc：进入 Claude Code 的历史回溯（rewind）菜单。
+	case "rewind-to":
+		// 打开 rewind 菜单（双 esc），在列表中定位到目标消息并确认。
+		target := normalizeText(a.Text)
+		if len(target) < 8 {
+			return fmt.Errorf("目标消息太短")
+		}
+		key24 := target
+		if len(key24) > 24 {
+			key24 = key24[:24]
+		}
 		if err := p.API.SendText(ctx, s.ID, "\x1b"); err != nil {
 			return err
 		}
 		time.Sleep(200 * time.Millisecond)
-		return p.API.SendText(ctx, s.ID, "\x1b")
+		if err := p.API.SendText(ctx, s.ID, "\x1b"); err != nil {
+			return err
+		}
+		time.Sleep(400 * time.Millisecond)
+		for attempt := 0; attempt < 3; attempt++ {
+			screen, err := p.API.Screen(ctx, s.ID, 40)
+			if err != nil {
+				return err
+			}
+			lines := strings.Split(ScreenText(screen), "\n")
+			cursor, targetLine := -1, -1
+			for i, l := range lines {
+				if strings.Contains(l, "❯") {
+					cursor = i
+				}
+				if targetLine < 0 && strings.Contains(normalizeText(l), key24) {
+					targetLine = i
+				}
+			}
+			if cursor < 0 || targetLine < 0 {
+				return fmt.Errorf("回退菜单里没找到这条消息，请在终端视图手动选择")
+			}
+			if cursor == targetLine {
+				return p.API.SendText(ctx, s.ID, "\r")
+			}
+			delta := targetLine - cursor
+			arrow := "\x1b[A"
+			if delta > 0 {
+				arrow = "\x1b[B"
+			}
+			if err := p.API.SendText(ctx, s.ID, strings.Repeat(arrow, delta)); err != nil {
+				return err
+			}
+			time.Sleep(250 * time.Millisecond)
+		}
+		return fmt.Errorf("定位失败，请在终端视图手动选择")
 	case "key":
 		seq, ok := keySeqs[a.Key]
 		if !ok {
@@ -500,4 +543,10 @@ func parseCCInputLine(screen string) (line string, tail []string) {
 		}
 	}
 	return line, tail
+}
+
+// normalizeText 压缩空白并去装饰，供屏幕行与目标消息对齐匹配。
+func normalizeText(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	return strings.Trim(s, "❯›>│┃|─━ ")
 }
