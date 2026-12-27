@@ -53,8 +53,8 @@ function groups(sessions: Session[]): { windowId: number; items: Session[] }[] {
     <div v-if="!shown.length" class="sparse">
       {{ filter === 'blocked' ? '没有等待确认的会话' : '没有找到 iTerm2 会话' }}
     </div>
-    <template v-for="g in groups(shown)" :key="g.windowId">
-      <div class="window-head">Window {{ g.windowId }}</div>
+    <template v-for="(g, gi) in groups(shown)" :key="g.windowId">
+      <div v-if="gi > 0" class="window-divider" />
       <button
         v-for="s in g.items"
         :key="s.id"
