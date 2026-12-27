@@ -305,6 +305,10 @@ button {
 
 .tool-btn {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
   padding: 8px 14px;
   border-radius: 999px;
   background: var(--glass-soft);
@@ -312,6 +316,10 @@ button {
   font-size: 13px;
   white-space: nowrap;
   transition: background 0.15s ease;
+}
+
+.tool-btn svg {
+  display: block;
 }
 
 .tool-btn:active {
