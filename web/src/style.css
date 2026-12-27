@@ -105,25 +105,6 @@ button {
   flex: 1;
 }
 
-.window-divider {
-  height: 1px;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgba(255, 255, 255, 0.18) 12%,
-    rgba(255, 255, 255, 0.18) 88%,
-    transparent
-  );
-  margin: 6px 8px 6px;
-}
-
-/* 同一 tab 的分屏之间：缩进的次级线 */
-.window-divider.sub {
-  margin-left: 40px;
-  margin-right: 24px;
-  opacity: 0.55;
-}
-
 .session-row {
   display: flex;
   align-items: center;

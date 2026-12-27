@@ -26,11 +26,6 @@ const shown = computed(() => {
     return s.attention === 'blocked' ? 2 : s.attention === 'done' ? 1 : 0
   }
 })
-
-// 行间都画分隔线；同一 tab 的分屏之间用缩进的次级线。
-function dividerClass(prev: Session, cur: Session): string {
-  return prev.windowId === cur.windowId && prev.tabIndex === cur.tabIndex ? 'sub' : ''
-}
 </script>
 
 <template>
@@ -45,8 +40,7 @@ function dividerClass(prev: Session, cur: Session): string {
     <div v-if="!shown.length" class="sparse">
       {{ filter === 'blocked' ? '没有等待确认的会话' : '没有找到 iTerm2 会话' }}
     </div>
-    <template v-for="(s, i) in shown" :key="s.id">
-      <div v-if="i > 0" class="window-divider" :class="dividerClass(shown[i - 1], s)" />
+    <template v-for="s in shown" :key="s.id">
       <button
         class="session-row"
         :class="{ active: s.id === selectedId }"
