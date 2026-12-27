@@ -71,8 +71,16 @@ async function cd(path: string) {
   await postAction({ kind: 'cd', sessionId: props.session.id, path })
 }
 
-async function onToolbar(item: { action?: import('../types').Action }) {
-  if (item.action) await postAction({ ...item.action, sessionId: props.session.id })
+const composerRef = ref<InstanceType<typeof Composer> | null>(null)
+
+async function onToolbar(item: { id?: string; action?: import('../types').Action }) {
+  if (!item.action) return
+  // CC 的 ↑/↓ 走行编辑代理：历史召回并读回到输入框（裸按键看不见效果）。
+  if ((item.id === 'up' || item.id === 'down') && isClaude.value) {
+    void composerRef.value?.remoteLineOp(item.id)
+    return
+  }
+  await postAction({ ...item.action, sessionId: props.session.id })
 }
 
 async function send(text: string, files: Upload[]) {
@@ -194,6 +202,7 @@ async function submitRename() {
       <Toolbar :items="barItems" @run="onToolbar" @open="(hook) => hook === 'dir-browser' && (browserOpen = true)" />
     </template>
     <Composer
+      ref="composerRef"
       :session-id="session.id"
       :is-claude="isClaude"
       :skills="skills"

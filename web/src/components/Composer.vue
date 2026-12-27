@@ -111,6 +111,9 @@ async function remoteLineOp(op: 'tab' | 'up' | 'down') {
   }
 }
 
+// 工具条的 ↑/↓ 按钮也走行编辑代理（带读回），SessionView 调用。
+defineExpose({ remoteLineOp })
+
 const uploading = ref(false)
 const uploadError = ref('')
 
