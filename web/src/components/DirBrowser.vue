@@ -29,9 +29,20 @@ watch(
   { immediate: true },
 )
 
+// 连续跳转：点目录 = cd 并让浏览面板跟过去，继续选；
+// ✕ 关闭面板结束。
 function pick(name: string) {
-  emit('cd', path.value + '/' + name)
-  emit('close')
+  const target = folder.value?.path ?? path.value
+  const next = target + '/' + name
+  emit('cd', next)
+  load(next)
+}
+
+function goUp() {
+  const parent = folder.value?.parent
+  if (!parent) return
+  emit('cd', parent)
+  load(parent)
 }
 </script>
 
@@ -47,7 +58,7 @@ function pick(name: string) {
         <div v-if="error" class="sparse">{{ error }}</div>
         <div v-else-if="!folder" class="sparse">读取中…</div>
         <template v-else>
-          <button v-if="folder.parent" class="folder-row up" @click="load(folder.parent)">
+          <button v-if="folder.parent" class="folder-row up" @click="goUp">
             <span class="name">..</span>
             <span class="chev">‹</span>
           </button>
