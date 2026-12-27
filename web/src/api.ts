@@ -1,5 +1,5 @@
 // 服务端 API 客户端：HTTP 接口 + live WebSocket（自动重连）。
-import type { Action, Folder, LiveMessage, SessionList } from './types'
+import type { Action, Folder, InputSkill, LiveMessage, SessionList, Upload } from './types'
 
 export async function fetchSessions(): Promise<SessionList> {
   const r = await fetch('/api/sessions')
@@ -24,6 +24,24 @@ export async function fetchFolder(path: string): Promise<Folder> {
   if (!r.ok) {
     const body = await r.json().catch(() => ({}))
     throw new Error(body.error || `fs: ${r.status}`)
+  }
+  return r.json()
+}
+
+export async function fetchInputOptions(sessionId: string): Promise<{ skills: InputSkill[]; truncated: boolean }> {
+  const r = await fetch(`/api/input-options?session=${encodeURIComponent(sessionId)}`)
+  if (!r.ok) return { skills: [], truncated: false }
+  return r.json()
+}
+
+export async function uploadFile(sessionId: string, file: File): Promise<Upload> {
+  const form = new FormData()
+  form.append('sessionId', sessionId)
+  form.append('file', file, file.name)
+  const r = await fetch('/api/upload', { method: 'POST', body: form })
+  if (!r.ok) {
+    const body = await r.json().catch(() => ({}))
+    throw new Error(body.error || `upload: ${r.status}`)
   }
   return r.json()
 }

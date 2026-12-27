@@ -10,6 +10,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/fsnotify/fsnotify"
+
 	"termote/internal/contract"
 	"termote/internal/itermapi"
 	"termote/internal/plugin"
@@ -39,14 +41,54 @@ type Hub struct {
 	sessions Sessions
 	log      *slog.Logger
 
+	fw       *fsnotify.Watcher
+	fwEvents chan fsnotify.Event
+
 	mu      sync.Mutex
 	watches map[string]*watch
 }
 
 func NewHub(api *itermapi.Client, plugins *plugin.Registry, sessions Sessions, log *slog.Logger) *Hub {
-	return &Hub{
+	h := &Hub{
 		api: api, plugins: plugins, sessions: sessions, log: log,
 		watches: map[string]*watch{},
+	}
+	if fw, err := fsnotify.NewWatcher(); err == nil {
+		h.fw = fw
+		h.fwEvents = fw.Events
+		go h.fileLoop()
+	} else {
+		log.Warn("fsnotify unavailable; falling back to screen notifications only", "error", err)
+	}
+	return h
+}
+
+// fileLoop 把文件事件路由到对应会话（transcript 变化 → 立即读）。
+func (h *Hub) fileLoop() {
+	debounce := map[string]*time.Timer{}
+	for ev := range h.fwEvents {
+		if ev.Op&(fsnotify.Write|fsnotify.Create) == 0 {
+			continue
+		}
+		h.mu.Lock()
+		var ids []string
+		for id, w := range h.watches {
+			if w.filePath == ev.Name {
+				ids = append(ids, id)
+			}
+		}
+		h.mu.Unlock()
+		for _, id := range ids {
+			// 30ms 去抖：一次保存可能产生多个事件。
+			if t := debounce[id]; t != nil {
+				t.Stop()
+			}
+			sid := id
+			debounce[id] = time.AfterFunc(30*time.Millisecond, func() {
+				delete(debounce, sid)
+				h.changed(sid)
+			})
+		}
 	}
 }
 
@@ -54,6 +96,8 @@ type watch struct {
 	id       string
 	clients  map[Client]struct{}
 	unlisten func()
+
+	filePath string // 插件声明的 watch 目标（transcript）
 
 	mu        sync.Mutex
 	timer     *time.Timer
@@ -101,7 +145,12 @@ func (h *Hub) Unsubscribe(sessionID string, client Client) {
 		w.timer.Stop()
 		w.timer = nil
 	}
+	filePath := w.filePath
+	w.filePath = ""
 	w.mu.Unlock()
+	if filePath != "" && h.fw != nil {
+		_ = h.fw.Remove(filePath)
+	}
 	h.mu.Unlock()
 	if w.unlisten != nil {
 		w.unlisten()
@@ -231,7 +280,42 @@ func (h *Hub) tick(sessionID string) {
 	}
 	w.mu.Unlock()
 
+	h.followFile(sessionID, w)
 	h.schedule(sessionID, delay)
+}
+
+// followFile 让插件的 watch 目标（如 transcript）保持被监听。
+func (h *Hub) followFile(sessionID string, w *watch) {
+	if h.fw == nil {
+		return
+	}
+	info, ok := h.sessions.Get(sessionID)
+	if !ok {
+		return
+	}
+	wp, ok := h.plugins.Resolve(info).(plugin.WatchTargetProvider)
+	if !ok {
+		return
+	}
+	target, hasTarget := wp.WatchTarget(info)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if !hasTarget {
+		target = ""
+	}
+	if w.filePath == target {
+		return
+	}
+	if w.filePath != "" {
+		_ = h.fw.Remove(w.filePath)
+	}
+	w.filePath = target
+	if target != "" {
+		if err := h.fw.Add(target); err != nil {
+			h.log.Warn("watch transcript failed", "path", target, "error", err)
+			w.filePath = ""
+		}
+	}
 }
 
 // Watching 报告某会话是否正被至少一个客户端观看。

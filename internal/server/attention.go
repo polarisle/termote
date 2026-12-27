@@ -92,6 +92,7 @@ func (a *Attention) poll(ctx context.Context) {
 }
 
 func (a *Attention) update(sessionID, screen string) {
+	question := claude.ParseQuestion(screen)
 	prompt := claude.LivePrompt(screen)
 	working := claude.Working(screen)
 	menu := claude.Menu(screen)
@@ -103,9 +104,11 @@ func (a *Attention) update(sessionID, screen string) {
 		a.states[sessionID] = st
 	}
 	switch {
-	case prompt != nil || menu:
+	case question != nil || prompt != nil || menu:
 		ask := "屏幕上有菜单"
-		if prompt != nil && prompt.Question != "" {
+		if question != nil && question.Prompt != "" {
+			ask = firstLine(question.Prompt)
+		} else if prompt != nil && prompt.Question != "" {
 			ask = firstLine(prompt.Question)
 		}
 		if len(ask) > askMax {

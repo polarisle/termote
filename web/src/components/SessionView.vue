@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { postAction } from '../api'
-import type { LiveViewData, Session } from '../types'
+import { fetchInputOptions, postAction } from '../api'
+import type { InputSkill, LiveViewData, QuestionAnswer, Session, Upload } from '../types'
 import Toolbar from './Toolbar.vue'
 import Composer from './Composer.vue'
 import TerminalView from './TerminalView.vue'
@@ -17,7 +17,11 @@ const props = defineProps<{
 const emit = defineEmits<{ back: [] }>()
 
 const browserOpen = ref(false)
+const menuOpen = ref(false)
+const renameOpen = ref(false)
+const renameText = ref('')
 const viewKind = ref<string>('')
+const skills = ref<InputSkill[]>([])
 const isClaude = computed(() => props.view?.plugin === 'claude-code')
 
 // 每个会话记住上次选的呈现（chat/term 切换）。
@@ -32,6 +36,17 @@ watch(
       viewKind.value = props.view?.view ?? views[0]
     }
   },
+)
+
+// claude 会话加载 "/" 建议（按 cwd 缓存在服务端）。
+watch(
+  () => [props.session.id, isClaude.value, props.session.cwd] as const,
+  async ([id, claude]) => {
+    if (!claude) return
+    const r = await fetchInputOptions(id)
+    skills.value = r.skills
+  },
+  { immediate: true },
 )
 
 const activeView = computed(() => {
@@ -52,12 +67,40 @@ async function onToolbar(item: { action?: import('../types').Action }) {
   if (item.action) await postAction({ ...item.action, sessionId: props.session.id })
 }
 
-async function send(text: string) {
-  await postAction({ kind: 'send', sessionId: props.session.id, text, enter: true })
+async function send(text: string, files: Upload[], now: boolean) {
+  await postAction({
+    kind: now ? 'send-now' : 'send',
+    sessionId: props.session.id,
+    text,
+    files,
+    enter: true,
+  })
 }
 
 async function pickOption(key: string) {
   await postAction({ kind: 'claude-option', sessionId: props.session.id, key })
+}
+
+async function answerQuestion(prompt: string, answer: QuestionAnswer) {
+  await postAction({ kind: 'question', sessionId: props.session.id, prompt, answer })
+}
+
+async function menuAction(kind: 'new-tab' | 'split' | 'close' | 'close-tab') {
+  menuOpen.value = false
+  const path = kind === 'split' ? 'vertical' : undefined
+  await postAction({ kind, sessionId: props.session.id, path })
+}
+
+function openRename() {
+  menuOpen.value = false
+  renameText.value = props.session.tabName || props.session.name || ''
+  renameOpen.value = true
+}
+
+async function submitRename() {
+  const name = renameText.value.trim()
+  renameOpen.value = false
+  if (name) await postAction({ kind: 'rename', sessionId: props.session.id, name })
 }
 </script>
 
@@ -77,7 +120,25 @@ async function pickOption(key: string) {
           {{ kind === 'chat' ? '聊天' : '终端' }}
         </button>
       </template>
+      <button class="icon-btn" @click="menuOpen = !menuOpen">⋯</button>
       <span class="conn-dot" :class="{ on: connected }" />
+    </div>
+
+    <div v-if="menuOpen" class="menu-sheet-mask" @click.self="menuOpen = false">
+      <div class="menu-sheet">
+        <button class="menu-item" @click="menuAction('new-tab')">➕ 新建 Tab</button>
+        <button class="menu-item" @click="menuAction('split')">◫ 垂直分屏</button>
+        <button class="menu-item danger" @click="menuAction('close')">✕ 关闭分屏</button>
+        <button class="menu-item danger" @click="menuAction('close-tab')">✕ 关闭整个 Tab</button>
+        <button class="menu-item" @click="openRename">✏️ 重命名 Tab</button>
+      </div>
+    </div>
+
+    <div v-if="renameOpen" class="menu-sheet-mask" @click.self="renameOpen = false">
+      <div class="rename-box">
+        <input v-model="renameText" placeholder="Tab 名称" @keydown.enter="submitRename" />
+        <button class="send-btn" @click="submitRename">保存</button>
+      </div>
     </div>
 
     <div v-if="!view" class="sparse">连接中…</div>
@@ -86,15 +147,23 @@ async function pickOption(key: string) {
       :view="view.terminal"
       @cd="cd"
     />
-    <ChatView v-else-if="activeView === 'chat' && view.chat" :view="view.chat" @option="pickOption" />
+    <ChatView
+      v-else-if="activeView === 'chat' && view.chat"
+      :view="view.chat"
+      @option="pickOption"
+      @answer="answerQuestion"
+    />
     <div v-else class="sparse">该插件未提供此视图</div>
 
     <template v-if="view">
       <Toolbar :items="view.toolbar" @run="onToolbar" @open="(hook) => hook === 'dir-browser' && (browserOpen = true)" />
     </template>
     <Composer
+      :session-id="session.id"
+      :is-claude="isClaude"
+      :skills="skills"
       @send="send"
-      :placeholder="isClaude ? '发送给 Claude…' : session.atPrompt ? '输入命令…' : '注意：前台程序不是 shell'"
+      :placeholder="isClaude ? '发送给 Claude…（/ 看技能）' : session.atPrompt ? '输入命令…' : '注意：前台程序不是 shell'"
     />
 
     <DirBrowser
@@ -105,3 +174,75 @@ async function pickOption(key: string) {
     />
   </div>
 </template>
+
+<style scoped>
+.menu-sheet-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.menu-sheet {
+  position: absolute;
+  top: 44px;
+  right: 10px;
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 6px;
+  min-width: 180px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
+}
+
+.menu-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.menu-item:hover {
+  background: var(--bg-hover);
+}
+
+.menu-item.danger {
+  color: var(--danger);
+}
+
+.rename-box {
+  position: absolute;
+  top: 90px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  gap: 8px;
+  width: min(400px, calc(100% - 32px));
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
+}
+
+.rename-box input {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  padding: 8px 10px;
+  outline: none;
+}
+
+.send-btn {
+  flex: none;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: var(--accent-dim);
+  color: #fff;
+}
+</style>

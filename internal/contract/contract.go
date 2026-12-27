@@ -34,13 +34,37 @@ type SessionList struct {
 // Action 是前端发回服务端的操作。工具条按钮内嵌一个 Action，
 // 与输入框发送共用同一条执行管线。
 type Action struct {
-	Kind      string `json:"kind"` // send | key | cd | focus
+	Kind      string `json:"kind"` // send | send-now | key | cd | focus | question | new-window | new-tab | split | close | close-tab | rename
 	SessionID string `json:"sessionId,omitempty"`
 	Text      string `json:"text,omitempty"`
 	Key       string `json:"key,omitempty"`
 	Path      string `json:"path,omitempty"`
 	// Enter 仅 send 使用：nil 视为 true。
 	Enter *bool `json:"enter,omitempty"`
+	// Question 相关：prompt 防止点击时问题已经换了一个。
+	Prompt string          `json:"prompt,omitempty"`
+	Answer *QuestionAnswer `json:"answer,omitempty"`
+	// Files 是附件（send 时由 claude 插件转成路径贴进消息）。
+	Files []Upload `json:"files,omitempty"`
+	// Direction 用于 tab 导航（-1/1）；Name 用于 rename。
+	Direction int    `json:"direction,omitempty"`
+	Name      string `json:"name,omitempty"`
+}
+
+// QuestionAnswer 是对 AskUserQuestion 对话框的一次应答。
+type QuestionAnswer struct {
+	Op        string `json:"op"` // select | focus | toggle | other | next | tab | chat | submit | cancel
+	Index     int    `json:"index,omitempty"`
+	Notes     string `json:"notes,omitempty"`
+	Text      string `json:"text,omitempty"`
+	Other     string `json:"other,omitempty"`
+	Direction int    `json:"direction,omitempty"`
+}
+
+// Upload 是已上传附件的引用。
+type Upload struct {
+	UploadID string `json:"uploadId"`
+	Name     string `json:"name"`
 }
 
 // ToolbarItem 是输入框上方工具条的一个按钮。可见性由服务端插件算好，
@@ -102,11 +126,80 @@ type ChatView struct {
 	Working  bool        `json:"working"`
 	Mode     string      `json:"mode,omitempty"`
 	Prompt   *ChatPrompt `json:"prompt,omitempty"`
+	// Question 是 AskUserQuestion 对话框（比 Prompt 完整：tabs/多选/自由输入）。
+	Question *Question `json:"question,omitempty"`
 	// Menu 表示屏幕上有方向键菜单（未能解析为按钮）。
 	Menu bool `json:"menu,omitempty"`
 	// Context 是当前上下文窗口占用。
 	Context *ContextUse `json:"context,omitempty"`
 	Notice  string      `json:"notice,omitempty"`
+}
+
+// ── AskUserQuestion 对话框（从屏幕解析）──────────────────────────────────────
+
+type QuestionTab struct {
+	Label    string `json:"label"`
+	Answered bool   `json:"answered"`
+}
+
+type QuestionOption struct {
+	Key    string `json:"key"`
+	Label  string `json:"label"`
+	Detail string `json:"detail,omitempty"`
+	// Checked 仅多选：勾选状态。
+	Checked bool `json:"checked"`
+}
+
+type QuestionOther struct {
+	Key     string `json:"key"`
+	Text    string `json:"text"`
+	Checked bool   `json:"checked"`
+}
+
+type QuestionNotes struct {
+	Text    string `json:"text"`
+	Editing bool   `json:"editing"`
+}
+
+type QuestionReviewAnswer struct {
+	Question string `json:"question"`
+	Answer   string `json:"answer"`
+}
+
+type QuestionReview struct {
+	Answers []QuestionReviewAnswer `json:"answers"`
+	Message string                  `json:"message"`
+}
+
+type QuestionChatRow struct {
+	Key string `json:"key,omitempty"`
+}
+
+// Question 是 Claude Code 的 AskUserQuestion 对话框完整状态。
+type Question struct {
+	Tabs       []QuestionTab   `json:"tabs"`
+	SubmitTab  bool            `json:"submitTab"`
+	Prompt     string          `json:"prompt"`
+	MultiSelect bool           `json:"multiSelect"`
+	Options    []QuestionOption `json:"options"`
+	Other      *QuestionOther  `json:"other,omitempty"`
+	// Submit 是多选问题的动作行："Submit" 或 "Next"。
+	Submit string           `json:"submit,omitempty"`
+	Chat   *QuestionChatRow `json:"chat,omitempty"`
+	// Cursor："option:<i>" / "other" / "submit" / "chat" / ""。
+	Cursor  string          `json:"cursor"`
+	Preview string          `json:"preview,omitempty"`
+	Notes   *QuestionNotes  `json:"notes,omitempty"`
+	Review  *QuestionReview `json:"review,omitempty"`
+}
+
+// InputSkill 是输入框 "/" 建议的一项。
+type InputSkill struct {
+	Command     string `json:"command"`
+	Label       string `json:"label"`
+	Description string `json:"description"`
+	Hint        string `json:"hint,omitempty"`
+	Source      string `json:"source"`
 }
 
 type ContextUse struct {

@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"termote/internal/attach"
 	"termote/internal/contract"
 	"termote/internal/itermapi"
 	"termote/internal/plugin"
@@ -52,6 +53,17 @@ func New(api *itermapi.Client) *Plugin {
 
 func (p *Plugin) ID() string { return "claude-code" }
 
+// WatchTarget 返回该会话的 transcript 路径（live hub 用 fsnotify 监听它，
+// 文件一变就刷新聊天视图，比等屏幕重绘更快）。
+func (p *Plugin) WatchTarget(s *plugin.SessionInfo) (string, bool) {
+	proc, err := ForegroundClaude(context.Background(), s.TTY)
+	if err != nil || proc == nil {
+		return "", false
+	}
+	path, _, ok := Locate(proc)
+	return path, ok
+}
+
 // Claim 认领前台进程是 claude 的会话。
 func (p *Plugin) Claim(s *plugin.SessionInfo) bool {
 	return s.JobName == "claude" || strings.HasSuffix(s.Name, "(claude)")
@@ -63,7 +75,11 @@ func (p *Plugin) View(ctx context.Context, s *plugin.SessionInfo) (*contract.Liv
 		return nil, err
 	}
 	screen := ScreenText(raw)
-	prompt := LivePrompt(screen)
+	question := ParseQuestion(screen)
+	var prompt *contract.ChatPrompt
+	if question == nil {
+		prompt = LivePrompt(screen)
+	}
 	working := Working(screen)
 	mode := Mode(screen)
 	menu := Menu(screen)
@@ -73,6 +89,7 @@ func (p *Plugin) View(ctx context.Context, s *plugin.SessionInfo) (*contract.Liv
 		Working:  working,
 		Mode:     mode,
 		Prompt:   prompt,
+		Question: question,
 		Menu:     menu,
 		Messages: []contract.ChatMessage{},
 		Notice:   "未找到该会话的 Claude 记录，仅显示终端状态。",
@@ -117,11 +134,11 @@ func (p *Plugin) View(ctx context.Context, s *plugin.SessionInfo) (*contract.Liv
 		Chat:     chat,
 		Terminal: &contract.TerminalView{Text: screen},
 	}
-	view.Toolbar = p.toolbar(s, mode, working, prompt, menu)
+	view.Toolbar = p.toolbar(s, mode, working, question, prompt, menu)
 	return view, nil
 }
 
-func (p *Plugin) toolbar(s *plugin.SessionInfo, mode string, working bool, prompt *contract.ChatPrompt, menu bool) []contract.ToolbarItem {
+func (p *Plugin) toolbar(s *plugin.SessionInfo, mode string, working bool, question *contract.Question, prompt *contract.ChatPrompt, menu bool) []contract.ToolbarItem {
 	key := func(id, label, k string) contract.ToolbarItem {
 		return contract.ToolbarItem{ID: id, Label: label, Action: &contract.Action{Kind: "key", SessionID: s.ID, Key: k}}
 	}
@@ -139,7 +156,7 @@ func (p *Plugin) toolbar(s *plugin.SessionInfo, mode string, working bool, promp
 		})
 	}
 	items = append(items, key("esc", "esc", "escape"))
-	if menu && prompt == nil {
+	if menu && question == nil && prompt == nil {
 		items = append(items, key("up", "↑", "up"), key("down", "↓", "down"), key("enter", "⏎", "enter"))
 	}
 	return items
@@ -159,15 +176,27 @@ func modeLabel(mode string) string {
 	return mode
 }
 
+// answering 序列化每个会话的问答（每步都要读屏幕定位光标，不能并发）。
+var answering sync.Map // sessionID → *sync.Mutex
+
 func (p *Plugin) Exec(ctx context.Context, s *plugin.SessionInfo, a contract.Action) error {
 	switch a.Kind {
 	case "send":
 		text := a.Text
-		if len(text) > 16000 || strings.ContainsAny(text, "\x00\x1b") {
+		// 附件转成本地路径贴进消息（Claude 按路径读取）。
+		var parts []string
+		if text != "" {
+			parts = append(parts, text)
+		}
+		for _, f := range a.Files {
+			parts = append(parts, "Attached file: "+attach.Path(s.ID, attach.Upload{UploadID: f.UploadID, Name: f.Name}))
+		}
+		full := strings.Join(parts, "\n")
+		if full == "" || len(full) > 16000 || strings.ContainsAny(full, "\x00\x1b") {
 			return fmt.Errorf("消息内容不合法")
 		}
 		// 括号粘贴，Enter 稍后单独发送（同一批到达会被当作粘贴的一部分）。
-		if err := p.API.SendText(ctx, s.ID, "\x1b[200~"+text+"\x1b[201~"); err != nil {
+		if err := p.API.SendText(ctx, s.ID, "\x1b[200~"+full+"\x1b[201~"); err != nil {
 			return err
 		}
 		if a.Enter == nil || *a.Enter {
@@ -176,7 +205,17 @@ func (p *Plugin) Exec(ctx context.Context, s *plugin.SessionInfo, a contract.Act
 		}
 		return nil
 	case "send-now":
-		if err := p.API.SendText(ctx, s.ID, "\x1b[200~"+a.Text+"\x1b[201~"); err != nil {
+		full := a.Text
+		for _, f := range a.Files {
+			if full != "" {
+				full += "\n"
+			}
+			full += "Attached file: " + attach.Path(s.ID, attach.Upload{UploadID: f.UploadID, Name: f.Name})
+		}
+		if full == "" || strings.ContainsAny(full, "\x00\x1b") {
+			return fmt.Errorf("消息内容不合法")
+		}
+		if err := p.API.SendText(ctx, s.ID, "\x1b[200~"+full+"\x1b[201~"); err != nil {
 			return err
 		}
 		time.Sleep(pasteSettle)
@@ -191,7 +230,7 @@ func (p *Plugin) Exec(ctx context.Context, s *plugin.SessionInfo, a contract.Act
 		// 发数字键选中选项；等屏幕刷新后确认已选中才补 Enter，
 		// 确认不了就停在选中状态（工具条的 ⏎ 可手动确认）。
 		digit := a.Key
-		if !strings.ContainsAny(digit, "123456789") || len(digit) != 1 {
+		if len(digit) != 1 || digit < "1" || digit > "9" {
 			return fmt.Errorf("bad option key")
 		}
 		if err := p.API.SendText(ctx, s.ID, digit); err != nil {
@@ -209,6 +248,15 @@ func (p *Plugin) Exec(ctx context.Context, s *plugin.SessionInfo, a contract.Act
 			}
 		}
 		return nil
+	case "question":
+		if a.Answer == nil {
+			return fmt.Errorf("question: missing answer")
+		}
+		mu, _ := answering.LoadOrStore(s.ID, &sync.Mutex{})
+		mu.(*sync.Mutex).Lock()
+		defer mu.(*sync.Mutex).Unlock()
+		t := &terminal{api: p.API, sessionID: s.ID}
+		return AnswerQuestion(ctx, t, a.Prompt, *a.Answer)
 	default:
 		return fmt.Errorf("claude plugin: unsupported action %q", a.Kind)
 	}

@@ -26,24 +26,47 @@ function run() {
     throw Error('iTerm2 is not running.');
   }
   if (input.method === 'new-window') {
-    var created = app.createWindowWithDefaultProfile();
-    return JSON.stringify({sessionId: created.currentSession().id()});
+    return JSON.stringify({sessionId: app.createWindowWithDefaultProfile().currentSession().id()});
   }
-  if (input.method === 'close') {
-    var windows = app.windows();
-    for (var wi = 0; wi < windows.length; wi++) {
-      var tabs = windows[wi].tabs();
-      for (var ti = 0; ti < tabs.length; ti++) {
-        var sessions = tabs[ti].sessions();
-        for (var si = 0; si < sessions.length; si++) {
-          if (sessions[si].id() === input.sessionId) {
-            sessions[si].close();
-            return JSON.stringify({sessionId: null});
-          }
+  // 会话级操作：先定位 session 所属的 window/tab/session。
+  var windows = app.windows();
+  var found = null;
+  outer:
+  for (var wi = 0; wi < windows.length; wi++) {
+    var tabs = windows[wi].tabs();
+    for (var ti = 0; ti < tabs.length; ti++) {
+      var sessions = tabs[ti].sessions();
+      for (var si = 0; si < sessions.length; si++) {
+        var s = sessions[si];
+        var id;
+        try { id = s.id(); } catch (e) { continue; }
+        if (id === input.sessionId) {
+          found = {w: windows[wi], t: tabs[ti], s: s};
+          break outer;
         }
       }
     }
-    throw Error('Session no longer exists.');
+  }
+  if (!found) throw Error('Session no longer exists.');
+  switch (input.method) {
+    case 'new-tab':
+      return JSON.stringify({sessionId: found.w.createTabWithDefaultProfile().currentSession().id()});
+    case 'split': {
+      var split = input.direction === 'vertical'
+        ? found.s.splitVerticallyWithDefaultProfile()
+        : found.s.splitHorizontallyWithDefaultProfile();
+      return JSON.stringify({sessionId: split.id()});
+    }
+    case 'close':
+      found.s.close();
+      return JSON.stringify({sessionId: null});
+    case 'close-tab':
+      found.t.close();
+      return JSON.stringify({sessionId: null});
+    case 'rename':
+      try { found.t.title = input.name; }
+      catch (e) { found.s.name = input.name; }
+      return JSON.stringify({sessionId: input.sessionId});
   }
   throw Error('unsupported method: ' + input.method);
 }`
@@ -109,4 +132,39 @@ func NewWindow(ctx context.Context) (string, error) {
 func CloseSession(ctx context.Context, sessionID string) error {
 	_, err := Run(ctx, map[string]string{"method": "close", "sessionId": sessionID})
 	return err
+}
+
+// NewTab 在会话所在窗口开一个新 tab。
+func NewTab(ctx context.Context, sessionID string) (string, error) {
+	return RunSessionAction(ctx, map[string]string{"method": "new-tab", "sessionId": sessionID})
+}
+
+// Split 在会话旁边分屏。
+func Split(ctx context.Context, sessionID, direction string) (string, error) {
+	return RunSessionAction(ctx, map[string]string{"method": "split", "sessionId": sessionID, "direction": direction})
+}
+
+// CloseTab 关闭会话所在的整个 tab。
+func CloseTab(ctx context.Context, sessionID string) error {
+	_, err := Run(ctx, map[string]string{"method": "close-tab", "sessionId": sessionID})
+	return err
+}
+
+// Rename 重命名会话所在 tab。
+func Rename(ctx context.Context, sessionID, name string) error {
+	_, err := Run(ctx, map[string]string{"method": "rename", "sessionId": sessionID, "name": name})
+	return err
+}
+
+// RunSessionAction 执行一个返回 sessionId 的 JXA 方法（new-tab / split）。
+func RunSessionAction(ctx context.Context, input map[string]string) (string, error) {
+	out, err := Run(ctx, input)
+	if err != nil {
+		return "", err
+	}
+	var r actionResult
+	if err := json.Unmarshal(out, &r); err != nil || r.SessionID == nil {
+		return "", fmt.Errorf("unexpected osascript output: %s", string(out))
+	}
+	return *r.SessionID, nil
 }

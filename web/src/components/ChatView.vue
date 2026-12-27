@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import MarkdownIt from 'markdown-it'
-import type { ChatView as ChatViewData } from '../types'
+import type { ChatView as ChatViewData, QuestionAnswer } from '../types'
 
 const props = defineProps<{ view: ChatViewData }>()
-const emit = defineEmits<{ option: [key: string] }>()
+const emit = defineEmits<{ option: [key: string]; answer: [prompt: string, answer: QuestionAnswer] }>()
 
 // html:false 转义原始 HTML；breaks 把单换行渲染成 <br>，适合聊天。
 const md = new MarkdownIt({ html: false, breaks: true, linkify: true })
@@ -15,6 +15,7 @@ function render(text: string): string {
 
 const expanded = ref(new Set<string>())
 const scroller = ref<HTMLElement | null>(null)
+const otherText = ref('')
 
 function toggle(id: string) {
   const s = new Set(expanded.value)
@@ -37,6 +38,13 @@ watch(
 
 function ctxPercent(c: { used: number; limit: number }): string {
   return ((c.used / c.limit) * 100).toFixed(c.used / c.limit < 0.1 ? 1 : 0)
+}
+
+const q = computed(() => props.view.question)
+
+function ans(a: QuestionAnswer) {
+  if (!q.value) return
+  emit('answer', q.value.prompt, a)
 }
 </script>
 
@@ -77,8 +85,67 @@ function ctxPercent(c: { used: number; limit: number }): string {
       </div>
     </div>
 
+    <!-- AskUserQuestion 对话框 -->
+    <div v-if="q" class="prompt-card">
+      <div v-if="q.tabs.length || q.submitTab" class="q-tabs">
+        <button
+          v-for="(t, i) in q.tabs"
+          :key="i"
+          class="q-tab"
+          :class="{ answered: t.answered }"
+          @click="ans({ op: 'tab', direction: i === 0 && q.tabs.length > 1 ? -1 : 0 })"
+        >
+          {{ t.answered ? '✔' : '☐' }} {{ t.label }}
+        </button>
+      </div>
+      <div v-if="q.review">
+        <div class="prompt-question">确认答案</div>
+        <div v-for="(a, i) in q.review.answers" :key="i" class="q-answer">
+          <div class="q-answer-q">{{ a.question }}</div>
+          <div class="q-answer-a">{{ a.answer }}</div>
+        </div>
+        <button class="prompt-option selected" @click="ans({ op: 'submit' })">提交答案</button>
+        <button class="prompt-option" @click="ans({ op: 'cancel' })">取消</button>
+      </div>
+      <template v-else>
+        <div class="prompt-question">{{ q.prompt }}</div>
+        <div v-if="q.preview" class="q-preview">{{ q.preview }}</div>
+        <button
+          v-for="(o, i) in q.options"
+          :key="o.key"
+          class="prompt-option"
+          :class="{ selected: q.cursor === `option:${i}`, checked: o.checked }"
+          @click="ans(q.multiSelect ? { op: 'toggle', index: i } : { op: 'select', index: i })"
+        >
+          <span class="prompt-label">
+            <span v-if="q.multiSelect" class="q-box">{{ o.checked ? '☑' : '☐' }}</span>
+            {{ o.label }}
+          </span>
+          <span v-if="o.detail" class="prompt-detail">{{ o.detail }}</span>
+        </button>
+        <div v-if="q.other" class="q-other">
+          <input
+            v-model="otherText"
+            :placeholder="q.other.text || '输入其他答案…'"
+            @keydown.enter.prevent="ans({ op: q.multiSelect ? 'next' : 'other', text: otherText, other: otherText })"
+          />
+          <button
+            v-if="q.multiSelect"
+            class="tool-btn"
+            @click="ans({ op: 'next', other: otherText })"
+          >
+            {{ q.submit === 'Next' ? '下一题' : '提交' }}
+          </button>
+        </div>
+        <div class="prompt-actions">
+          <button v-if="q.chat" class="prompt-mini" @click="ans({ op: 'chat' })">💬 聊聊这个</button>
+          <button class="prompt-mini danger" @click="ans({ op: 'cancel' })">取消 (esc)</button>
+        </div>
+      </template>
+    </div>
+
     <!-- 权限/确认菜单：选项变按钮 -->
-    <div v-if="view.prompt" class="prompt-card">
+    <div v-else-if="view.prompt" class="prompt-card">
       <div class="prompt-question">{{ view.prompt.question || 'Claude 在等你确认' }}</div>
       <button
         v-for="o in view.prompt.options"
@@ -292,5 +359,104 @@ function ctxPercent(c: { used: number; limit: number }): string {
   color: var(--text-dim);
   font-size: 11px;
   text-align: center;
+}
+
+.q-tabs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  margin-bottom: 10px;
+}
+
+.q-tab {
+  flex: none;
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+}
+
+.q-tab.answered {
+  color: var(--ok);
+  border-color: rgba(86, 194, 113, 0.4);
+}
+
+.prompt-option.checked .prompt-label {
+  color: var(--accent);
+}
+
+.q-box {
+  margin-right: 4px;
+}
+
+.q-preview {
+  background: var(--term-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 11.5px;
+  white-space: pre-wrap;
+  max-height: 180px;
+  overflow: auto;
+  margin-bottom: 10px;
+}
+
+.q-other {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.q-other input {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  padding: 9px 12px;
+  font-size: 14px;
+  outline: none;
+}
+
+.q-other input:focus {
+  border-color: var(--accent-dim);
+}
+
+.prompt-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+
+.prompt-mini {
+  font-size: 12px;
+  color: var(--text-dim);
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
+
+.prompt-mini.danger {
+  color: var(--danger);
+}
+
+.q-answer {
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.q-answer-q {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.q-answer-a {
+  font-size: 14px;
+  white-space: pre-wrap;
 }
 </style>

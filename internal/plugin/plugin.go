@@ -44,6 +44,12 @@ type SessionPlugin interface {
 	Exec(ctx context.Context, s *SessionInfo, a contract.Action) error
 }
 
+// WatchTargetProvider 由能提供"额外变化源"的插件实现（可选）：
+// 例如 claude 插件的 transcript 文件，变化时触发 live 重新读取。
+type WatchTargetProvider interface {
+	WatchTarget(s *SessionInfo) (path string, ok bool)
+}
+
 // Registry 按顺序保存插件；Resolve 返回第一个认领者。
 type Registry struct {
 	plugins []SessionPlugin

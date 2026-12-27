@@ -24,13 +24,45 @@ export interface SessionList {
   sessions: Session[]
 }
 
+export interface Upload {
+  uploadId: string
+  name: string
+}
+
+export interface QuestionAnswer {
+  op: 'select' | 'focus' | 'toggle' | 'other' | 'next' | 'tab' | 'chat' | 'submit' | 'cancel'
+  index?: number
+  notes?: string
+  text?: string
+  other?: string
+  direction?: number
+}
+
 export interface Action {
-  kind: 'send' | 'send-now' | 'key' | 'cd' | 'focus' | 'new-window' | 'close' | 'claude-option'
+  kind:
+    | 'send'
+    | 'send-now'
+    | 'key'
+    | 'cd'
+    | 'focus'
+    | 'new-window'
+    | 'new-tab'
+    | 'split'
+    | 'close'
+    | 'close-tab'
+    | 'rename'
+    | 'claude-option'
+    | 'question'
   sessionId?: string
   text?: string
   key?: string
   path?: string
   enter?: boolean
+  prompt?: string
+  answer?: QuestionAnswer
+  files?: Upload[]
+  direction?: number
+  name?: string
 }
 
 export interface ToolbarItem {
@@ -79,12 +111,69 @@ export interface ContextUse {
   limit: number
 }
 
+export interface QuestionTab {
+  label: string
+  answered: boolean
+}
+
+export interface QuestionOption {
+  key: string
+  label: string
+  detail?: string
+  checked: boolean
+}
+
+export interface QuestionOther {
+  key: string
+  text: string
+  checked: boolean
+}
+
+export interface QuestionNotes {
+  text: string
+  editing: boolean
+}
+
+export interface QuestionReviewAnswer {
+  question: string
+  answer: string
+}
+
+export interface QuestionReview {
+  answers: QuestionReviewAnswer[]
+  message: string
+}
+
+export interface Question {
+  tabs: QuestionTab[]
+  submitTab: boolean
+  prompt: string
+  multiSelect: boolean
+  options: QuestionOption[]
+  other?: QuestionOther
+  submit?: string
+  chat?: { key?: string }
+  cursor: string
+  preview?: string
+  notes?: QuestionNotes
+  review?: QuestionReview
+}
+
+export interface InputSkill {
+  command: string
+  label: string
+  description: string
+  hint?: string
+  source: string
+}
+
 export interface ChatView {
   source: 'transcript' | 'screen'
   messages: ChatMessage[]
   working: boolean
   mode?: string
   prompt?: ChatPrompt
+  question?: Question
   menu?: boolean
   context?: ContextUse
   notice?: string

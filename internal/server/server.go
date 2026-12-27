@@ -52,6 +52,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/view", s.handleView)
 	mux.HandleFunc("GET /api/fs", s.handleFS)
 	mux.HandleFunc("POST /api/action", s.handleAction)
+	mux.HandleFunc("GET /api/input-options", s.handleInputOptions)
+	mux.HandleFunc("POST /api/upload", s.handleUpload)
 	mux.HandleFunc("GET /ws", s.handleWS)
 	mux.HandleFunc("/", s.handleStatic)
 	return mux
@@ -105,6 +107,23 @@ func (s *Server) handleView(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, view)
 }
 
+// ── 输入建议 ─────────────────────────────────────────────────────────────────
+
+func (s *Server) handleInputOptions(w http.ResponseWriter, r *http.Request) {
+	id := r.URL.Query().Get("session")
+	info, ok := s.sessions.Get(id)
+	if !ok {
+		writeErr(w, http.StatusNotFound, errors.New("session not found"))
+		return
+	}
+	if info.CWD == "" || !strings.HasPrefix(info.CWD, "/") {
+		writeJSON(w, http.StatusOK, map[string]any{"skills": []any{}, "truncated": false})
+		return
+	}
+	skills, truncated := InputSkills(r.Context(), info.CWD)
+	writeJSON(w, http.StatusOK, map[string]any{"skills": skills, "truncated": truncated})
+}
+
 // ── 动作执行 ─────────────────────────────────────────────────────────────────
 
 func (s *Server) handleAction(w http.ResponseWriter, r *http.Request) {
@@ -114,6 +133,11 @@ func (s *Server) handleAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	needsSession := a.Kind != "new-window"
+
+	if a.Kind == "input-options" || a.Kind == "upload" {
+		writeErr(w, http.StatusBadRequest, errors.New("use the dedicated endpoints"))
+		return
+	}
 	if needsSession && a.SessionID == "" {
 		writeErr(w, http.StatusBadRequest, errors.New("missing sessionId"))
 		return
@@ -143,8 +167,38 @@ func (s *Server) handleAction(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, http.StatusOK, map[string]string{"sessionId": id})
 		return
+	case "new-tab", "split":
+		input := map[string]string{"method": a.Kind, "sessionId": a.SessionID}
+		if a.Kind == "split" {
+			input["direction"] = a.Path // 复用字段：vertical | horizontal
+			if input["direction"] == "" {
+				input["direction"] = "vertical"
+			}
+		}
+		id, err := jxa.RunSessionAction(ctx, input)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"sessionId": id})
+		return
 	case "close":
 		if err := jxa.CloseSession(ctx, a.SessionID); err != nil {
+			writeErr(w, http.StatusInternalServerError, err)
+			return
+		}
+	case "close-tab":
+		if err := jxa.CloseTab(ctx, a.SessionID); err != nil {
+			writeErr(w, http.StatusInternalServerError, err)
+			return
+		}
+	case "rename":
+		name := strings.TrimSpace(a.Name)
+		if name == "" || len(name) > 200 {
+			writeErr(w, http.StatusBadRequest, errors.New("bad name"))
+			return
+		}
+		if err := jxa.Rename(ctx, a.SessionID, name); err != nil {
 			writeErr(w, http.StatusInternalServerError, err)
 			return
 		}
