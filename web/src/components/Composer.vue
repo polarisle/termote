@@ -137,6 +137,12 @@ function autoResize() {
 watch(text, () => nextTick(autoResize))
 onMounted(autoResize)
 
+function clearInput() {
+  text.value = ''
+  showSuggest.value = false
+  nextTick(() => inputEl.value?.focus())
+}
+
 const uploading = ref(false)
 const uploadError = ref('')
 
@@ -224,19 +230,27 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
         附件
         <input type="file" multiple hidden @change="onPickFile" />
       </label>
-      <textarea
-        ref="inputEl"
-        v-model="text"
-        rows="1"
-        :placeholder="placeholder ?? '输入命令…'"
-        autocapitalize="off"
-        autocomplete="off"
-        autocorrect="off"
-        spellcheck="false"
-        enterkeyhint="send"
-        @keydown="onKeydown"
-        @focus="slash && (showSuggest = true)"
-      ></textarea>
+      <div class="input-wrap">
+        <textarea
+          ref="inputEl"
+          v-model="text"
+          rows="1"
+          :class="{ 'has-clear': !!text }"
+          :placeholder="placeholder ?? '输入命令…'"
+          autocapitalize="off"
+          autocomplete="off"
+          autocorrect="off"
+          spellcheck="false"
+          enterkeyhint="send"
+          @keydown="onKeydown"
+          @focus="slash && (showSuggest = true)"
+        ></textarea>
+        <button v-if="text" class="clear-btn" title="清空输入" @click="clearInput">
+          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
       <template v-if="composerItems?.length">
         <div v-for="item in composerItems" :key="item.id" class="composer-item-wrap">
           <button class="composer-item" :class="{ on: menuFor === item.id }" @click="tapComposerItem(item)">
@@ -361,6 +375,32 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
   border-radius: 8px;
 }
 
+.input-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+
+.clear-btn {
+  position: absolute;
+  right: 8px;
+  top: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text-dim);
+}
+
+.clear-btn:active {
+  background: rgba(255, 255, 255, 0.2);
+  color: var(--text);
+}
+
 .composer textarea {
   flex: 1;
   min-width: 0;
@@ -379,6 +419,10 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
 
 .composer textarea:focus {
   border-color: var(--accent-dim);
+}
+
+.composer textarea.has-clear {
+  padding-right: 36px;
 }
 
 .composer-item-wrap {
