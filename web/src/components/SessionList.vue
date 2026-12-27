@@ -42,6 +42,13 @@ const windowGroups = computed(() => {
     .sort((a, b) => a[0] - b[0])
     .map(([windowId, items]) => ({ windowId, items }))
 })
+
+// 点卡片空白处进入：优先 iTerm 当前聚焦的 tab，其次需要确认的，最后第一个。
+function onCardClick(g: { windowId: number; items: Session[] }, e: MouseEvent) {
+  if ((e.target as HTMLElement).closest('.session-tag')) return
+  const target = g.items.find((s) => s.selected) ?? g.items.find((s) => s.attention === 'blocked') ?? g.items[0]
+  if (target) emit('select', target.id)
+}
 </script>
 
 <template>
@@ -56,7 +63,7 @@ const windowGroups = computed(() => {
     <div v-if="!shown.length" class="sparse">
       {{ filter === 'blocked' ? '没有等待确认的会话' : '没有找到 iTerm2 会话' }}
     </div>
-    <div v-for="g in windowGroups" :key="g.windowId" class="window-card">
+    <div v-for="g in windowGroups" :key="g.windowId" class="window-card" @click="onCardClick(g, $event)">
       <div class="window-tags">
         <button
           v-for="s in g.items"
@@ -82,6 +89,7 @@ const windowGroups = computed(() => {
   border-radius: 14px;
   padding: 8px;
   margin-bottom: 10px;
+  cursor: pointer;
 }
 
 .window-tags {
