@@ -106,6 +106,9 @@ type watch struct {
 	changedAt time.Time
 	readAt    time.Time
 	lastKey   string // 上次广播的视图 JSON（不含时间戳），用于去重
+	// lastMsg 是最近一次广播的消息；新订阅者立即补发一份，
+	// 静止会话（视图不变、去重压制广播）才不会一直"连接中"。
+	lastMsg *contract.LiveMessage
 }
 
 // Subscribe 让 client 开始接收 sessionID 的视图流。
@@ -118,10 +121,14 @@ func (h *Hub) Subscribe(sessionID string, client Client) {
 	}
 	w.clients[client] = struct{}{}
 	first := w.unlisten == nil
+	replay := w.lastMsg
 	h.mu.Unlock()
 
 	if first {
 		w.unlisten = h.api.OnScreenUpdate(sessionID, func() { h.changed(sessionID) })
+	}
+	if replay != nil {
+		go client.SendLive(*replay)
 	}
 	go h.tick(sessionID)
 }
@@ -259,15 +266,19 @@ func (h *Hub) tick(sessionID string) {
 	w.readAt = time.Now()
 	again := w.again
 	w.again = false
-	// 去重：视图 JSON 没变就不广播。
+	// 去重：视图 JSON 没变就不广播（新订阅者由 Subscribe 补发 lastMsg）。
 	if key != "" && key != w.lastKey {
 		w.lastKey = key
 		w.changedAt = time.Now()
+		m := msg
+		w.lastMsg = &m
 		for c := range w.clients {
 			go c.SendLive(msg)
 		}
 	} else if key == "" {
 		// 错误消息始终广播。
+		m := msg
+		w.lastMsg = &m
 		for c := range w.clients {
 			go c.SendLive(msg)
 		}

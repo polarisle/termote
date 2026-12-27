@@ -55,9 +55,11 @@ func New(api *itermapi.Client) *Plugin {
 func (p *Plugin) ID() string { return "claude-code" }
 
 // WatchTarget 返回该会话的 transcript 路径（live hub 用 fsnotify 监听它，
-// 文件一变就刷新聊天视图，比等屏幕重绘更快）。
+// 文件一变就刷新聊天视图，比等屏幕重绘更快）。带超时防 ps 挂起拖死 tick。
 func (p *Plugin) WatchTarget(s *plugin.SessionInfo) (string, bool) {
-	proc, err := ForegroundClaude(context.Background(), s.TTY)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	proc, err := ForegroundClaude(ctx, s.TTY)
 	if err != nil || proc == nil {
 		return "", false
 	}
