@@ -178,7 +178,6 @@ async function submitRename() {
       :cwd="session.cwd"
       @option="pickOption"
       @answer="answerQuestion"
-      @mode-cycle="postAction({ kind: 'key', sessionId: session.id, key: 'shift-tab' })"
     />
     <div v-else class="sparse">该插件未提供此视图</div>
 

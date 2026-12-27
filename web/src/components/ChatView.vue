@@ -10,7 +10,6 @@ const props = defineProps<{ view: ChatViewData; sessionId: string; cwd?: string 
 const emit = defineEmits<{
   option: [key: string]
   answer: [prompt: string, answer: QuestionAnswer]
-  modeCycle: []
 }>()
 
 // html:false 转义原始 HTML；breaks 把单换行渲染成 <br>，适合聊天。
@@ -161,7 +160,7 @@ function ans(a: QuestionAnswer) {
       <span v-else-if="view.menu" class="status-text need">屏幕上有菜单</span>
       <span v-else class="status-text">空闲</span>
       <span v-if="view.context" class="status-ctx" :class="{ hot: ctxHot(view.context) }">{{ ctxText(view.context) }}</span>
-      <button v-if="view.model || view.context || view.mode" class="info-btn" title="会话信息" @click.stop="toggleInfo">
+      <button v-if="view.model || view.context" class="info-btn" title="会话信息" @click.stop="toggleInfo">
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
           <circle cx="5" cy="12" r="1.9" fill="currentColor" />
           <circle cx="12" cy="12" r="1.9" fill="currentColor" />
@@ -181,16 +180,6 @@ function ans(a: QuestionAnswer) {
           <span class="info-label">模型</span>
           <span class="info-val mono">{{ view.model || '—' }}</span>
         </div>
-        <button class="info-row tap" title="点击切换，等同 shift+tab" @click="emit('modeCycle')">
-          <span class="info-label">模式</span>
-          <span class="info-val mono info-mode">
-            {{ view.mode || '—' }}
-            <svg class="mode-swap" viewBox="0 0 16 16" width="11" height="11" aria-hidden="true">
-              <path d="M12.5 5.5H2.5m0 0 2.6-2.6M2.5 5.5l2.6 2.6" />
-              <path d="M3.5 10.5h10m0 0-2.6-2.6m2.6 2.6-2.6 2.6" />
-            </svg>
-          </span>
-        </button>
       </div>
     </div>
 
@@ -414,32 +403,6 @@ function ans(a: QuestionAnswer) {
 .info-val.mono {
   font-family: ui-monospace, Menlo, monospace;
   font-size: 12px;
-}
-
-.info-row.tap {
-  cursor: pointer;
-  width: 100%;
-}
-
-.info-row.tap:active .info-mode {
-  color: var(--accent);
-}
-
-.info-mode {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  justify-content: flex-end;
-}
-
-.mode-swap {
-  flex: none;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  opacity: 0.7;
 }
 
 .chat-scroll {

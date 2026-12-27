@@ -161,6 +161,10 @@ func (p *Plugin) toolbar(s *plugin.SessionInfo, mode string, working bool, quest
 		items = append(items, key("up", "↑", "up"), key("down", "↓", "down"), key("enter", "⏎", "enter"))
 	}
 	// composer 行内按钮：常用命令。
+	modeDetail := "切换权限模式"
+	if mode != "" {
+		modeDetail = mode // 当前模式（粘性），点击即切换
+	}
 	items = append(items, contract.ToolbarItem{
 		ID: "cmds", Label: "CC", Placement: "composer",
 		Menu: []contract.ToolbarItem{
@@ -171,6 +175,10 @@ func (p *Plugin) toolbar(s *plugin.SessionInfo, mode string, working bool, quest
 			{
 				ID: "model", Label: "/model", Detail: "切换模型",
 				Action: &contract.Action{Kind: "send", SessionID: s.ID, Text: "/model"},
+			},
+			{
+				ID: "mode", Label: "模式", Detail: modeDetail,
+				Action: &contract.Action{Kind: "key", SessionID: s.ID, Key: "shift-tab"},
 			},
 		},
 	})
