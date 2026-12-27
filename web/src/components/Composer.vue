@@ -102,8 +102,9 @@ async function remoteLineOp(op: 'tab' | 'up' | 'down') {
   try {
     const r = await lineOp(props.sessionId, text.value, op)
     if (r.line) text.value = r.line
-    remoteHint.value = r.tail ?? []
-    if (r.tail?.length) {
+    // 提示条只对 Tab 补全有意义（候选菜单）；↑/↓ 的 History 分隔条是噪音。
+    remoteHint.value = op === 'tab' ? (r.tail ?? []) : []
+    if (remoteHint.value.length) {
       setTimeout(() => (remoteHint.value = []), 4000)
     }
   } finally {
