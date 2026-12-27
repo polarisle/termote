@@ -160,20 +160,8 @@ function ans(a: QuestionAnswer) {
       <span v-else-if="view.prompt || view.question" class="status-text need">等待你的确认</span>
       <span v-else-if="view.menu" class="status-text need">屏幕上有菜单</span>
       <span v-else class="status-text">空闲</span>
-      <button
-        v-if="view.mode"
-        class="status-mode"
-        :title="view.mode + '（点击切换，等同 shift+tab）'"
-        @click.stop="emit('modeCycle')"
-      >
-        {{ view.mode }}
-        <svg class="mode-swap" viewBox="0 0 16 16" width="11" height="11" aria-hidden="true">
-          <path d="M12.5 5.5H2.5m0 0 2.6-2.6M2.5 5.5l2.6 2.6" />
-          <path d="M3.5 10.5h10m0 0-2.6-2.6m2.6 2.6-2.6 2.6" />
-        </svg>
-      </button>
       <span v-if="view.context" class="status-ctx" :class="{ hot: ctxHot(view.context) }">{{ ctxText(view.context) }}</span>
-      <button v-if="view.model || view.context" class="info-btn" title="会话信息" @click.stop="toggleInfo">⋯</button>
+      <button v-if="view.model || view.context || view.mode" class="info-btn" title="会话信息" @click.stop="toggleInfo">⋯</button>
       <div v-if="infoOpen" class="info-popover" @click.stop>
         <div class="info-row">
           <span class="info-label">目录</span>
@@ -187,6 +175,16 @@ function ans(a: QuestionAnswer) {
           <span class="info-label">模型</span>
           <span class="info-val mono">{{ view.model || '—' }}</span>
         </div>
+        <button class="info-row tap" title="点击切换，等同 shift+tab" @click="emit('modeCycle')">
+          <span class="info-label">模式</span>
+          <span class="info-val mono info-mode">
+            {{ view.mode || '—' }}
+            <svg class="mode-swap" viewBox="0 0 16 16" width="11" height="11" aria-hidden="true">
+              <path d="M12.5 5.5H2.5m0 0 2.6-2.6M2.5 5.5l2.6 2.6" />
+              <path d="M3.5 10.5h10m0 0-2.6-2.6m2.6 2.6-2.6 2.6" />
+            </svg>
+          </span>
+        </button>
       </div>
     </div>
 
@@ -344,42 +342,11 @@ function ans(a: QuestionAnswer) {
   color: #e8b34b;
 }
 
-/* 状态行右侧组：模式 → 上下文 → ⋯；mode/ctx 谁在组首谁吃掉左侧空隙 */
-.status-mode {
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-family: ui-monospace, Menlo, monospace;
-  font-size: 12px;
-  color: var(--accent);
-  padding: 1px 8px;
-  border: 1px solid var(--accent-dim);
-  border-radius: 999px;
-}
-
-.mode-swap {
-  flex: none;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  opacity: 0.75;
-}
-
-.status-mode:active .mode-swap {
-  opacity: 1;
-}
-
+/* 状态行右侧组：上下文 → ⋯ */
 .status-ctx {
   margin-left: auto;
   font-family: ui-monospace, Menlo, monospace;
   color: var(--text-dim);
-}
-
-.status-mode + .status-ctx {
-  margin-left: 8px;
 }
 
 .status-ctx.hot {
@@ -441,6 +408,32 @@ function ans(a: QuestionAnswer) {
 .info-val.mono {
   font-family: ui-monospace, Menlo, monospace;
   font-size: 12px;
+}
+
+.info-row.tap {
+  cursor: pointer;
+  width: 100%;
+}
+
+.info-row.tap:active .info-mode {
+  color: var(--accent);
+}
+
+.info-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  justify-content: flex-end;
+}
+
+.mode-swap {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.7;
 }
 
 .chat-scroll {
