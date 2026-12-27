@@ -177,7 +177,7 @@ func (p *Plugin) toolbar(s *plugin.SessionInfo, mode string, working bool, quest
 				Action: &contract.Action{Kind: "send", SessionID: s.ID, Text: "/model"},
 			},
 			{
-				ID: "mode", Label: "切换模式", Detail: modeDetail,
+				ID: "mode", Label: "切换模式", Detail: modeDetail, KeepOpen: true,
 				Action: &contract.Action{Kind: "key", SessionID: s.ID, Key: "shift-tab"},
 			},
 		},

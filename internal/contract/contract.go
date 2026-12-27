@@ -81,6 +81,8 @@ type ToolbarItem struct {
 	Opens string `json:"opens,omitempty"`
 	// Menu 是点击后弹出 popover 的子菜单项。
 	Menu []ToolbarItem `json:"menu,omitempty"`
+	// KeepOpen：菜单项点击后保持 popover 打开（切换类项可即时看到状态更新）。
+	KeepOpen bool `json:"keepOpen,omitempty"`
 	// Placement："composer" = 渲染在输入框行内（发送按钮旁），
 	// 空 = 输入框上方的工具条。
 	Placement string `json:"placement,omitempty"`

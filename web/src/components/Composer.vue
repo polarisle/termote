@@ -109,9 +109,10 @@ function tapComposerItem(item: ToolbarItem) {
 }
 
 function tapMenuItem(item: ToolbarItem) {
-  menuFor.value = null
   if (item.opens) emit('open', item.opens)
   else if (item.action) emit('action', item)
+  // 切换类项（KeepOpen）不关闭菜单，可即时看到状态更新。
+  if (!item.keepOpen) menuFor.value = null
 }
 </script>
 

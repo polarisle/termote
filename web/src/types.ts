@@ -72,6 +72,7 @@ export interface ToolbarItem {
   opens?: string // "dir-browser"
   menu?: ToolbarItem[]
   placement?: string // "composer" = 输入框行内
+  keepOpen?: boolean // 菜单项点击后保持 popover 打开
   destructive?: boolean
 }
 
