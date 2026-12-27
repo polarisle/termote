@@ -154,7 +154,7 @@ func (p *Plugin) toolbar(s *plugin.SessionInfo, mode string, working bool, quest
 	}
 	if working {
 		items = append(items, contract.ToolbarItem{
-			ID: "stop", Label: "⏹ 停止",
+			ID: "stop", Label: "停止",
 			Action: &contract.Action{Kind: "key", SessionID: s.ID, Key: "escape"},
 		})
 	}

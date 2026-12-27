@@ -160,15 +160,15 @@ function ans(a: QuestionAnswer) {
       <button v-if="view.model || view.context" class="info-btn" title="会话信息" @click.stop="toggleInfo">⋯</button>
       <div v-if="infoOpen" class="info-popover" @click.stop>
         <div class="info-row">
-          <span class="info-label">📁 目录</span>
+          <span class="info-label">目录</span>
           <span class="info-val mono">{{ shortCwd || '—' }}</span>
         </div>
         <div class="info-row">
-          <span class="info-label">🌿 分支</span>
+          <span class="info-label">分支</span>
           <span class="info-val mono">{{ branchLoading ? '…' : branch || '—' }}</span>
         </div>
         <div class="info-row">
-          <span class="info-label">🤖 模型</span>
+          <span class="info-label">模型</span>
           <span class="info-val mono">{{ view.model || '—' }}</span>
         </div>
       </div>
@@ -274,7 +274,7 @@ function ans(a: QuestionAnswer) {
           </button>
         </div>
         <div class="prompt-actions">
-          <button v-if="q.chat" class="prompt-mini" @click="ans({ op: 'chat' })">💬 聊聊这个</button>
+          <button v-if="q.chat" class="prompt-mini" @click="ans({ op: 'chat' })">聊聊这个</button>
           <button class="prompt-mini danger" @click="ans({ op: 'cancel' })">取消 (esc)</button>
         </div>
       </template>

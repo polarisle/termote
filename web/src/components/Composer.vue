@@ -115,7 +115,7 @@ async function onPickFile(ev: Event) {
     </div>
     <div class="composer">
       <label class="attach-btn" title="附件">
-        📎
+        附件
         <input type="file" multiple hidden @change="onPickFile" />
       </label>
       <input
@@ -136,7 +136,7 @@ async function onPickFile(ev: Event) {
         :disabled="!text.trim() && !files.length"
         @click="submit(true)"
       >
-        ⚡
+        立即
       </button>
       <button class="send-btn" :disabled="!text.trim() && !files.length" @click="submit()">发送</button>
     </div>
@@ -219,10 +219,12 @@ async function onPickFile(ev: Event) {
 
 .attach-btn {
   flex: none;
-  padding: 4px 6px;
+  padding: 6px 8px;
   cursor: pointer;
   color: var(--text-dim);
-  font-size: 17px;
+  font-size: 13px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
 }
 
 .composer input {
