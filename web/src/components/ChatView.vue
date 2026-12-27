@@ -79,6 +79,28 @@ function fallbackJson(m: ChatMessage): string {
   return escapeHtml(m.text)
 }
 
+/** 折叠行摘要：优先取工具输入里的关键信息，避免 JSON 第一行的 "{"。 */
+function toolSummary(m: ChatMessage): string {
+  try {
+    const input = JSON.parse(m.text)
+    if (typeof input === 'object' && input !== null) {
+      if (typeof input.file_path === 'string' && input.file_path)
+        return input.file_path.split('/').pop() ?? input.file_path
+      if (typeof input.command === 'string' && input.command) return input.command.slice(0, 120)
+      if (typeof input.description === 'string' && input.description) return input.description.slice(0, 120)
+      if (typeof input.pattern === 'string' && input.pattern) return input.pattern
+      if (typeof input.url === 'string' && input.url) return input.url
+      if (typeof input.path === 'string' && input.path) return input.path
+      if (typeof input.query === 'string' && input.query) return input.query.slice(0, 120)
+      if (typeof input.prompt === 'string' && input.prompt) return input.prompt.slice(0, 120)
+    }
+  } catch {
+    /* 输入不是 JSON（纯文本工具）：走回退 */
+  }
+  const first = (m.result || m.text).split('\n').find((l) => l.trim())
+  return first?.slice(0, 120) ?? ''
+}
+
 // 新消息到达时滚到底部（用户已滚上去阅读时不打扰）。
 watch(
   () => props.view.messages.length + (props.view.prompt ? 1000 : 0) + (props.view.working ? 1 : 0),
@@ -130,7 +152,7 @@ function ans(a: QuestionAnswer) {
             m.status === 'error' ? '✗' : m.status === 'pending' ? '◌' : '✓'
           }}</span>
           <span class="tool-name">{{ m.name || 'Tool' }}</span>
-          <span class="tool-summary">{{ (m.result || m.text).split('\n').find(l => l.trim())?.slice(0, 120) }}</span>
+          <span class="tool-summary">{{ toolSummary(m) }}</span>
           <span class="tool-chev">{{ expanded.has(m.id) ? '▾' : '▸' }}</span>
           <div v-if="expanded.has(m.id)" class="tool-detail" @click.stop>
             <template v-if="toolShape(m)">
