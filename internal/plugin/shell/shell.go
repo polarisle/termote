@@ -92,6 +92,12 @@ func (p *Plugin) toolbar(s *plugin.SessionInfo) []contract.ToolbarItem {
 			Action: &contract.Action{Kind: "key", SessionID: s.ID, Key: key},
 		}
 	}
+	arrow := func(id, key string) contract.ToolbarItem {
+		return contract.ToolbarItem{
+			ID: id, Label: id, Icon: id,
+			Action: &contract.Action{Kind: "key", SessionID: s.ID, Key: key},
+		}
+	}
 	return []contract.ToolbarItem{
 		// composer 行内按钮：常用操作（菜单形式，跳转目录是其中一项）。
 		{ID: "shell", Label: "shell", Placement: "composer",
@@ -101,8 +107,8 @@ func (p *Plugin) toolbar(s *plugin.SessionInfo) []contract.ToolbarItem {
 		},
 		key("esc", "esc", "escape"),
 		key("ctrl-c", "^C", "ctrl-c"),
-		key("up", "↑", "up"),
-		key("down", "↓", "down"),
+		arrow("up", "up"),
+		arrow("down", "down"),
 		key("enter", "⏎", "enter"),
 	}
 }
