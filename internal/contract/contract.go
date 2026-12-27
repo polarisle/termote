@@ -73,6 +73,8 @@ type Upload struct {
 type ToolbarItem struct {
 	ID    string `json:"id"`
 	Label string `json:"label"`
+	// Detail 是菜单项的副文案（主副两行显示时用）。
+	Detail string `json:"detail,omitempty"`
 	// Action 是发回服务端执行的动作。
 	Action *Action `json:"action,omitempty"`
 	// Opens 是前端 UI 钩子（"dir-browser" = 打开目录浏览面板）。

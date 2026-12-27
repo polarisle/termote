@@ -155,15 +155,13 @@ function tapMenuItem(item: ToolbarItem) {
       />
       <template v-if="composerItems?.length">
         <div v-for="item in composerItems" :key="item.id" class="composer-item-wrap">
-          <button v-if="!item.menu?.length" class="composer-item" @click="tapComposerItem(item)">
+          <button class="composer-item" :class="{ on: menuFor === item.id }" @click="tapComposerItem(item)">
             {{ item.label }}
-          </button>
-          <button v-else class="composer-item" :class="{ on: menuFor === item.id }" @click="tapComposerItem(item)">
-            {{ item.label }} ▾
           </button>
           <div v-if="item.menu?.length && menuFor === item.id" class="composer-menu" @click.stop>
             <button v-for="mi in item.menu" :key="mi.id" class="composer-menu-item" @click="tapMenuItem(mi)">
-              {{ mi.label }}
+              <span class="composer-menu-label">{{ mi.label }}</span>
+              <span v-if="mi.detail" class="composer-menu-detail">{{ mi.detail }}</span>
             </button>
           </div>
         </div>
@@ -300,22 +298,34 @@ function tapMenuItem(item: ToolbarItem) {
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 5px;
-  min-width: 190px;
+  min-width: 210px;
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
 }
 
 .composer-menu-item {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
   width: 100%;
   text-align: left;
-  padding: 10px 12px;
+  padding: 9px 12px;
   border-radius: 7px;
-  font-size: 13.5px;
-  white-space: nowrap;
 }
 
 .composer-menu-item:hover {
   background: var(--bg-hover);
+}
+
+.composer-menu-label {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 13.5px;
+  color: var(--accent);
+}
+
+.composer-menu-detail {
+  font-size: 11.5px;
+  color: var(--text-dim);
 }
 
 .send-btn {

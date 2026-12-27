@@ -161,14 +161,14 @@ func (p *Plugin) toolbar(s *plugin.SessionInfo, mode string, working bool, quest
 	}
 	// composer 行内按钮：常用命令。
 	items = append(items, contract.ToolbarItem{
-		ID: "cmds", Label: "常用", Placement: "composer",
+		ID: "cmds", Label: "CC", Placement: "composer",
 		Menu: []contract.ToolbarItem{
 			{
-				ID: "clear", Label: "/clear  清空上下文",
+				ID: "clear", Label: "/clear", Detail: "清空上下文，重新开始",
 				Action: &contract.Action{Kind: "send", SessionID: s.ID, Text: "/clear"},
 			},
 			{
-				ID: "model", Label: "/model  切换模型",
+				ID: "model", Label: "/model", Detail: "切换模型",
 				Action: &contract.Action{Kind: "send", SessionID: s.ID, Text: "/model"},
 			},
 		},
