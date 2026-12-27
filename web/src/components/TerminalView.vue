@@ -1,9 +1,32 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import type { TerminalView as TerminalViewData } from '../types'
 
 const props = defineProps<{ view: TerminalViewData }>()
 const emit = defineEmits<{ cd: [path: string] }>()
+
+const el = ref<HTMLElement | null>(null)
+let initialized = false
+
+// 首次内容到达时跳到屏幕底部（最新输出）；之后仅当用户在底部附近才跟随。
+watch(
+  () => props.view.text,
+  async () => {
+    await nextTick()
+    const node = el.value
+    if (!node) return
+    if (!initialized) {
+      if (props.view.text) {
+        initialized = true
+        node.scrollTop = node.scrollHeight
+      }
+      return
+    }
+    if (node.scrollHeight - node.scrollTop - node.clientHeight < 240) {
+      node.scrollTop = node.scrollHeight
+    }
+  },
+)
 
 // 服务端给出 links（text → 绝对路径）；这里按整词匹配渲染成可点击目录。
 interface Seg {

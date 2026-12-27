@@ -106,13 +106,23 @@ function toolSummary(m: ChatMessage): string {
   return first?.slice(0, 120) ?? ''
 }
 
-// 新消息到达时滚到底部（用户已滚上去阅读时不打扰）。
+// 新消息到达时滚到底部；进入会话（或切换回来）先无条件跳到最新内容，
+// 之后的自动滚动只在用户本就在底部附近时跟随（读历史时不打扰）。
+let jumpedFor = ''
 watch(
-  () => props.view.messages.length + (props.view.prompt ? 1000 : 0) + (props.view.working ? 1 : 0),
+  () => [props.sessionId, props.view.messages.length, !!props.view.prompt, props.view.working] as const,
   async () => {
     await nextTick()
     const el = scroller.value
-    if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 240) {
+    if (!el) return
+    if (jumpedFor !== props.sessionId) {
+      if (props.view.messages.length > 0) {
+        jumpedFor = props.sessionId
+        el.scrollTop = el.scrollHeight
+      }
+      return
+    }
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 240) {
       el.scrollTop = el.scrollHeight
     }
   },
