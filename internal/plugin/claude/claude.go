@@ -43,10 +43,13 @@ type Plugin struct {
 
 	cacheMu sync.Mutex
 	cache   map[string]parsedCache // transcript 路径 → 解析缓存
+
+	modeMu  sync.Mutex
+	modes   map[string]string // 会话 → 最后解析到的模式（状态行被盖住时沿用）
 }
 
 func New(api *itermapi.Client) *Plugin {
-	return &Plugin{API: api, cache: map[string]parsedCache{}}
+	return &Plugin{API: api, cache: map[string]parsedCache{}, modes: map[string]string{}}
 }
 
 func (p *Plugin) ID() string { return "claude-code" }
@@ -79,7 +82,17 @@ func (p *Plugin) View(ctx context.Context, s *plugin.SessionInfo) (*contract.Liv
 		prompt = LivePrompt(screen)
 	}
 	working := Working(screen)
+	// 模式粘性：菜单/工作状态盖住状态行时解析不到，沿用上次结果。
 	mode := Mode(screen)
+	if mode != "" {
+		p.modeMu.Lock()
+		p.modes[s.ID] = mode
+		p.modeMu.Unlock()
+	} else {
+		p.modeMu.Lock()
+		mode = p.modes[s.ID]
+		p.modeMu.Unlock()
+	}
 	menu := Menu(screen)
 
 	chat := &contract.ChatView{
