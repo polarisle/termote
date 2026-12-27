@@ -14,10 +14,10 @@ function tap(item: ToolbarItem) {
   <div class="toolbar">
     <button v-for="item in items" :key="item.id" class="tool-btn" :title="item.label" @click="tap(item)">
       <svg v-if="item.icon === 'up'" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-        <path d="M5 14.5l7-7 7 7" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M12 19V5M5 11.5l7-7 7 7" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round" />
       </svg>
       <svg v-else-if="item.icon === 'down'" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-        <path d="M5 9.5l7 7 7-7" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M12 5v14M5 12.5l7 7 7-7" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round" />
       </svg>
       <template v-else>{{ item.label }}</template>
     </button>
