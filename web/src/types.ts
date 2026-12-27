@@ -67,6 +67,7 @@ export interface Action {
 export interface ToolbarItem {
   id: string
   label: string
+  icon?: string // "up" | "down"
   detail?: string
   action?: Action
   opens?: string // "dir-browser"

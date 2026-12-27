@@ -73,6 +73,8 @@ type Upload struct {
 type ToolbarItem struct {
 	ID    string `json:"id"`
 	Label string `json:"label"`
+	// Icon 是图标名（"up"/"down"），前端渲染对应 SVG，替代文字。
+	Icon string `json:"icon,omitempty"`
 	// Detail 是菜单项的副文案（主副两行显示时用）。
 	Detail string `json:"detail,omitempty"`
 	// Action 是发回服务端执行的动作。

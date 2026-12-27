@@ -293,8 +293,13 @@ func (p *Plugin) toolbar(s *plugin.SessionInfo, mode string, working bool, quest
 	}
 	var items []contract.ToolbarItem
 	items = append(items, key("esc", "esc", "escape"))
+	// ↑/↓ 常驻（CC 输入历史 / 菜单导航），SVG 图标。
+	items = append(items,
+		contract.ToolbarItem{ID: "up", Label: "上", Icon: "up", Action: &contract.Action{Kind: "key", SessionID: s.ID, Key: "up"}},
+		contract.ToolbarItem{ID: "down", Label: "下", Icon: "down", Action: &contract.Action{Kind: "key", SessionID: s.ID, Key: "down"}},
+	)
 	if menu && question == nil && prompt == nil {
-		items = append(items, key("up", "↑", "up"), key("down", "↓", "down"), key("enter", "⏎", "enter"))
+		items = append(items, key("enter", "⏎", "enter"))
 	}
 	// composer 行内按钮：常用命令。
 	modeDetail := "切换权限模式"
