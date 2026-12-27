@@ -150,12 +150,14 @@ func (p *Plugin) toolbar(s *plugin.SessionInfo, mode string, working bool, quest
 		})
 	}
 	if working {
+		// 工作中：停止（= Esc 打断）已够，不再重复显示 esc。
 		items = append(items, contract.ToolbarItem{
 			ID: "stop", Label: "停止",
 			Action: &contract.Action{Kind: "key", SessionID: s.ID, Key: "escape"},
 		})
+	} else {
+		items = append(items, key("esc", "esc", "escape"))
 	}
-	items = append(items, key("esc", "esc", "escape"))
 	if menu && question == nil && prompt == nil {
 		items = append(items, key("up", "↑", "up"), key("down", "↓", "down"), key("enter", "⏎", "enter"))
 	}
