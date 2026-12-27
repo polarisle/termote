@@ -178,10 +178,11 @@ async function submitRename() {
           :key="t.id"
           class="tab-chip"
           :class="{ on: t.id === session.id }"
+          :title="t.tabName || t.name || `Tab ${t.tabIndex}`"
           @click="t.id !== session.id && emit('switch', t.id)"
         >
           <span v-if="t.attention === 'blocked'" class="tab-dot need" />
-          {{ t.tabName || t.name || `Tab ${t.tabIndex}` }}
+          <span class="tab-label">{{ t.tabName || t.name || `Tab ${t.tabIndex}` }}</span>
         </button>
       </div>
       <div v-if="(view?.views.length ?? 0) > 1" class="view-switch tab-strip-switch">
@@ -291,13 +292,17 @@ async function submitRename() {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  max-width: 150px;
+  max-width: min(160px, 48%);
   padding: 5px 12px;
   border-radius: 999px;
   background: var(--glass-soft);
   box-shadow: var(--rim);
   font-size: 12px;
   color: var(--text-dim);
+}
+
+.tab-label {
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
