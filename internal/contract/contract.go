@@ -139,6 +139,9 @@ type ChatView struct {
 	Question *Question `json:"question,omitempty"`
 	// Menu 表示屏幕上有方向键菜单（未能解析为按钮）。
 	Menu bool `json:"menu,omitempty"`
+	// Shells / Agents 是后台任务计数（来自状态行），点击可打开管理面板。
+	Shells int `json:"shells,omitempty"`
+	Agents int `json:"agents,omitempty"`
 	// Context 是当前上下文窗口占用。
 	Context *ContextUse `json:"context,omitempty"`
 	// Model 是当前使用的模型（来自 transcript 最新 assistant 记录）。

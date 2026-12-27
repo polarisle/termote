@@ -88,6 +88,12 @@ async function pickOption(key: string) {
   await postAction({ kind: 'claude-option', sessionId: props.session.id, key })
 }
 
+// 打开 Claude Code 的后台任务管理面板（↓），并切到终端视图观看。
+async function openTasks() {
+  switchView('terminal')
+  await postAction({ kind: 'key', sessionId: props.session.id, key: 'down' })
+}
+
 async function answerQuestion(prompt: string, answer: QuestionAnswer) {
   await postAction({ kind: 'question', sessionId: props.session.id, prompt, answer })
 }
@@ -178,6 +184,7 @@ async function submitRename() {
       :cwd="session.cwd"
       @option="pickOption"
       @answer="answerQuestion"
+      @open-tasks="openTasks"
     />
     <div v-else class="sparse">该插件未提供此视图</div>
 

@@ -10,6 +10,7 @@ const props = defineProps<{ view: ChatViewData; sessionId: string; cwd?: string 
 const emit = defineEmits<{
   option: [key: string]
   answer: [prompt: string, answer: QuestionAnswer]
+  openTasks: []
 }>()
 
 // html:false 转义原始 HTML；breaks 把单换行渲染成 <br>，适合聊天。
@@ -176,6 +177,22 @@ function ans(a: QuestionAnswer) {
       <span v-else-if="view.prompt || view.question" class="status-text need">等待你的确认</span>
       <span v-else-if="view.menu" class="status-text need">屏幕上有菜单</span>
       <span v-else class="status-text">空闲</span>
+      <button
+        v-if="view.shells"
+        class="status-task"
+        title="点击打开后台任务管理面板（终端视图）"
+        @click.stop="emit('openTasks')"
+      >
+        {{ view.shells }} shell{{ view.shells > 1 ? 's' : '' }}
+      </button>
+      <button
+        v-if="view.agents"
+        class="status-task"
+        title="点击打开后台任务管理面板（终端视图）"
+        @click.stop="emit('openTasks')"
+      >
+        {{ view.agents }} agent{{ view.agents > 1 ? 's' : '' }}
+      </button>
       <span v-if="view.context" class="status-ctx" :class="{ hot: ctxHot(view.context) }">{{ ctxText(view.context) }}</span>
       <button v-if="view.model || view.context" class="info-btn" title="会话信息" @click.stop="toggleInfo">
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
@@ -354,7 +371,22 @@ function ans(a: QuestionAnswer) {
   color: #e8b34b;
 }
 
-/* 状态行右侧组：上下文 → ⋯ */
+/* 状态行右侧组：任务 → 上下文 → ⋯ */
+.status-task {
+  margin-left: auto;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 12px;
+  color: #e8b34b;
+  padding: 1px 8px;
+  border: 1px solid #8a6d2f;
+  border-radius: 999px;
+}
+
+.status-task + .status-task,
+.status-task + .status-ctx {
+  margin-left: 6px;
+}
+
 .status-ctx {
   margin-left: auto;
   font-family: ui-monospace, Menlo, monospace;

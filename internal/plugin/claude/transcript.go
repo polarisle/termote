@@ -524,3 +524,36 @@ func Menu(text string) bool {
 	}
 	return false
 }
+
+var (
+	shellCountRe = regexp.MustCompile(`\b(\d+)\s+shells?\b`)
+	agentCountRe = regexp.MustCompile(`\b(\d+)\s+agents?\b`)
+)
+
+// TaskCounts 从状态行解析后台任务计数（"· 1 shell · ↓ to manage"）。
+func TaskCounts(text string) (shells, agents int) {
+	lines := strings.Split(text, "\n")
+	if len(lines) > 12 {
+		lines = lines[len(lines)-12:]
+	}
+	for _, l := range lines {
+		if m := shellCountRe.FindStringSubmatch(l); m != nil {
+			shells = atoiPositive(m[1])
+		}
+		if m := agentCountRe.FindStringSubmatch(l); m != nil {
+			agents = atoiPositive(m[1])
+		}
+	}
+	return shells, agents
+}
+
+func atoiPositive(s string) int {
+	n := 0
+	for _, c := range s {
+		if c < '0' || c > '9' {
+			return 0
+		}
+		n = n*10 + int(c-'0')
+	}
+	return n
+}

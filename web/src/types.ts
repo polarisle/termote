@@ -178,6 +178,8 @@ export interface ChatView {
   prompt?: ChatPrompt
   question?: Question
   menu?: boolean
+  shells?: number
+  agents?: number
   context?: ContextUse
   model?: string
   notice?: string
