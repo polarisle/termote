@@ -204,6 +204,10 @@ func (p *Plugin) View(ctx context.Context, s *plugin.SessionInfo) (*contract.Liv
 	var prompt *contract.ChatPrompt
 	if question == nil {
 		prompt = LivePrompt(screen)
+		if prompt == nil {
+			// 信任对话：转成按钮卡片（新会话首次进文件夹时出现）。
+			prompt = TrustDialog(screen)
+		}
 	}
 	working := Working(screen)
 	// 模式粘性：菜单/工作状态盖住状态行时解析不到，沿用上次结果。
@@ -356,6 +360,16 @@ func (p *Plugin) Exec(ctx context.Context, s *plugin.SessionInfo, a contract.Act
 		}
 		return p.API.SendText(ctx, s.ID, seq)
 	case "claude-option":
+		// 信任对话的按钮：yes = 直接确认（默认选中），no = ↓ 再确认。
+		if a.Key == "yes" || a.Key == "no" {
+			if a.Key == "no" {
+				if err := p.API.SendText(ctx, s.ID, "\x1b[B"); err != nil {
+					return err
+				}
+				time.Sleep(200 * time.Millisecond)
+			}
+			return p.API.SendText(ctx, s.ID, "\r")
+		}
 		// 发数字键选中选项；等屏幕刷新后确认已选中才补 Enter，
 		// 确认不了就停在选中状态（工具条的 ⏎ 可手动确认）。
 		digit := a.Key
@@ -414,6 +428,10 @@ func (p *Plugin) LineOp(ctx context.Context, s *plugin.SessionInfo, text, op str
 		key = "\x1b[B"
 	default:
 		return "", nil, fmt.Errorf("unsupported line op %q", op)
+	}
+	// 信任对话在等确认：行编辑无意义，提示用户先处理。
+	if probe, err := p.API.Screen(ctx, s.ID, 30); err == nil && TrustDialog(ScreenText(probe)) != nil {
+		return "", nil, fmt.Errorf("Claude 在等信任确认，请在聊天视图点 Yes/No")
 	}
 	if err := p.API.SendText(ctx, s.ID, "\x15"); err != nil {
 		return "", nil, err

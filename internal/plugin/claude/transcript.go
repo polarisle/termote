@@ -683,3 +683,56 @@ func atoiPositive(s string) int {
 	}
 	return n
 }
+
+var trustMarkerRe = regexp.MustCompile(`(?i)trust (?:the files|this folder|files in)`)
+
+var trustFooterRe = regexp.MustCompile(`(?i)enter to confirm`)
+
+// TrustDialog 识别 Claude Code 首次进入文件夹的信任对话，
+// 转成 ChatPrompt（聊天视图渲染成按钮）。
+// 必须同时看到活动的 footer（enter to confirm）：对话被确认/退出后
+// 其文本仍留在滚动缓冲里，仅凭选项行会误报。
+func TrustDialog(screen string) *contract.ChatPrompt {
+	lines := strings.Split(screen, "\n")
+	if len(lines) > 20 {
+		lines = lines[len(lines)-20:]
+	}
+	found := false
+	for _, l := range lines {
+		if trustMarkerRe.MatchString(l) {
+			found = true
+			break
+		}
+	}
+	if !found {
+		return nil
+	}
+	footer := false
+	for _, l := range lines[max(0, len(lines)-5):] {
+		if trustFooterRe.MatchString(l) {
+			footer = true
+			break
+		}
+	}
+	if !footer {
+		return nil
+	}
+	yesSelected := false
+	var body []string
+	for _, l := range lines {
+		if strings.Contains(l, "Yes, I trust") {
+			if strings.Contains(l, "❯") {
+				yesSelected = true
+			}
+			body = append(body, strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(l), "❯")))
+		}
+	}
+	return &contract.ChatPrompt{
+		Question: "是否信任此文件夹？",
+		Text:     strings.Join(body, "\n"),
+		Options: []contract.PromptOption{
+			{Key: "yes", Label: "Yes, I trust this folder", Selected: yesSelected},
+			{Key: "no", Label: "No, exit"},
+		},
+	}
+}
