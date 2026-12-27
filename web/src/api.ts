@@ -34,6 +34,12 @@ export async function fetchInputOptions(sessionId: string): Promise<{ skills: In
   return r.json()
 }
 
+export async function fetchGitBranch(sessionId: string): Promise<string> {
+  const r = await fetch(`/api/git-branch?session=${encodeURIComponent(sessionId)}`)
+  if (!r.ok) return ''
+  return (await r.json()).branch ?? ''
+}
+
 export async function uploadFile(sessionId: string, file: File): Promise<Upload> {
   const form = new FormData()
   form.append('sessionId', sessionId)

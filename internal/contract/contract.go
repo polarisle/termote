@@ -132,7 +132,9 @@ type ChatView struct {
 	Menu bool `json:"menu,omitempty"`
 	// Context 是当前上下文窗口占用。
 	Context *ContextUse `json:"context,omitempty"`
-	Notice  string      `json:"notice,omitempty"`
+	// Model 是当前使用的模型（来自 transcript 最新 assistant 记录）。
+	Model  string `json:"model,omitempty"`
+	Notice string `json:"notice,omitempty"`
 }
 
 // ── AskUserQuestion 对话框（从屏幕解析）──────────────────────────────────────

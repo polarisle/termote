@@ -170,48 +170,11 @@ type record struct {
 // ParseMessages 把 transcript 文本解析为消息列表：跟随活动分支（回退留下的
 // 过期回合排除在外），tool_use/tool_result 配对。
 func ParseMessages(text, sessionID string) []contract.ChatMessage {
-	var records []record
-	uuidIndex := map[string]int{}
-	for _, line := range strings.Split(text, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		var r map[string]any
-		if err := json.Unmarshal([]byte(line), &r); err != nil {
-			continue // live tail 的首尾半行是正常的
-		}
-		if r["sessionId"] != sessionID || truthy(r["isSidechain"]) {
-			continue
-		}
-		rec := record{raw: r}
-		rec.uuid, _ = r["uuid"].(string)
-		rec.parentUUID, _ = r["parentUuid"].(string)
-		if rec.uuid != "" {
-			uuidIndex[rec.uuid] = len(records)
-		}
-		records = append(records, rec)
-	}
-	// 活动分支：最后一条 user/assistant 沿 parentUuid 回溯。
-	chain := map[string]bool{}
-	for i := len(records) - 1; i >= 0; i-- {
-		r := records[i]
-		if r.raw["type"] == "user" || r.raw["type"] == "assistant" {
-			cursor := r
-			for cursor.uuid != "" && !chain[cursor.uuid] {
-				chain[cursor.uuid] = true
-				if idx, ok := uuidIndex[cursor.parentUUID]; ok {
-					cursor = records[idx]
-				} else {
-					break
-				}
-			}
-			break
-		}
-	}
+	records, uuidIndex := parseRecords(text, sessionID)
+	chain := activeChain(records, uuidIndex)
 
 	var messages []contract.ChatMessage
-	tools := map[string]*contract.ChatMessage{}
+	tools := map[string]int{} // tool_use id → messages 下标（结果回填用）
 	for i, r := range records {
 		if idx, ok := uuidIndex[r.uuid]; !ok || idx != i {
 			continue // 重复 uuid 只留最后一条
@@ -264,17 +227,17 @@ func ParseMessages(text, sessionID string) []contract.ChatMessage {
 				}
 				input, _ := json.MarshalIndent(b["input"], "", "  ")
 				row := contract.ChatMessage{ID: bid, Role: "tool", Name: name, Text: bounded(string(input)), Status: "pending"}
-				tools[bid] = &row
 				messages = append(messages, row)
+				tools[bid] = len(messages) - 1
 			case "tool_result":
 				tid, _ := b["tool_use_id"].(string)
-				if row, ok := tools[tid]; ok {
+				if idx, ok := tools[tid]; ok {
 					if truthy(b["is_error"]) {
-						row.Status = "error"
+						messages[idx].Status = "error"
 					} else {
-						row.Status = "completed"
+						messages[idx].Status = "completed"
 					}
-					row.Result = bounded(plainText(b["content"]))
+					messages[idx].Result = bounded(plainText(b["content"]))
 				}
 			}
 		}
@@ -301,8 +264,28 @@ func truthy(v any) bool {
 	return ok && b
 }
 
-// ParseContext 取活动分支上最近一个 assistant 回合的 token 用量。
-func ParseContext(text, sessionID string) *contract.ContextUse {
+// activeChain 构建“活动分支”的 uuid 集合：最后一条 user/assistant 沿
+// parentUuid 回溯（回退留下的过期回合不在链上）。
+func activeChain(records []record, uuidIndex map[string]int) map[string]bool {
+	chain := map[string]bool{}
+	for i := len(records) - 1; i >= 0; i-- {
+		if records[i].raw["type"] == "user" || records[i].raw["type"] == "assistant" {
+			cursor := records[i]
+			for cursor.uuid != "" && !chain[cursor.uuid] {
+				chain[cursor.uuid] = true
+				if idx, ok := uuidIndex[cursor.parentUUID]; ok {
+					cursor = records[idx]
+				} else {
+					break
+				}
+			}
+			break
+		}
+	}
+	return chain
+}
+
+func parseRecords(text, sessionID string) ([]record, map[string]int) {
 	var records []record
 	uuidIndex := map[string]int{}
 	for _, line := range strings.Split(text, "\n") {
@@ -325,21 +308,14 @@ func ParseContext(text, sessionID string) *contract.ContextUse {
 		}
 		records = append(records, rec)
 	}
-	chain := map[string]bool{}
-	for i := len(records) - 1; i >= 0; i-- {
-		if records[i].raw["type"] == "user" || records[i].raw["type"] == "assistant" {
-			cursor := records[i]
-			for cursor.uuid != "" && !chain[cursor.uuid] {
-				chain[cursor.uuid] = true
-				if idx, ok := uuidIndex[cursor.parentUUID]; ok {
-					cursor = records[idx]
-				} else {
-					break
-				}
-			}
-			break
-		}
-	}
+	return records, uuidIndex
+}
+
+// ParseContext 取活动分支上最近一个 assistant 回合的 token 用量与模型。
+func ParseContext(text, sessionID string) (*contract.ContextUse, string) {
+	records, uuidIndex := parseRecords(text, sessionID)
+	chain := activeChain(records, uuidIndex)
+	model := ""
 	for i := len(records) - 1; i >= 0; i-- {
 		r := records[i]
 		if r.raw["type"] != "assistant" || !chain[r.uuid] {
@@ -349,6 +325,9 @@ func ParseContext(text, sessionID string) *contract.ContextUse {
 			continue
 		}
 		m := obj(r.raw["message"])
+		if model == "" {
+			model, _ = m["model"].(string)
+		}
 		u := obj(m["usage"])
 		if u == nil {
 			continue
@@ -364,14 +343,13 @@ func ParseContext(text, sessionID string) *contract.ContextUse {
 		if used <= 0 {
 			continue
 		}
-		model, _ := m["model"].(string)
 		var limit int64 = 200_000
 		if strings.HasPrefix(strings.TrimSpace(model), "glm") || strings.HasSuffix(strings.TrimSpace(model), "[1m]") {
 			limit = 1_000_000
 		}
-		return &contract.ContextUse{Used: used, Limit: limit}
+		return &contract.ContextUse{Used: used, Limit: limit}, model
 	}
-	return nil
+	return nil, model
 }
 
 // ── 屏幕状态解析 ─────────────────────────────────────────────────────────────

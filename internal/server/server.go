@@ -17,6 +17,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -53,6 +54,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/fs", s.handleFS)
 	mux.HandleFunc("POST /api/action", s.handleAction)
 	mux.HandleFunc("GET /api/input-options", s.handleInputOptions)
+	mux.HandleFunc("GET /api/git-branch", s.handleGitBranch)
 	mux.HandleFunc("POST /api/upload", s.handleUpload)
 	mux.HandleFunc("GET /ws", s.handleWS)
 	mux.HandleFunc("/", s.handleStatic)
@@ -122,6 +124,27 @@ func (s *Server) handleInputOptions(w http.ResponseWriter, r *http.Request) {
 	}
 	skills, truncated := InputSkills(r.Context(), info.CWD)
 	writeJSON(w, http.StatusOK, map[string]any{"skills": skills, "truncated": truncated})
+}
+
+// ── 会话信息（popover 按需拉取，不进 live 推送）─────────────────────────────
+
+func (s *Server) handleGitBranch(w http.ResponseWriter, r *http.Request) {
+	id := r.URL.Query().Get("session")
+	info, ok := s.sessions.Get(id)
+	if !ok {
+		writeErr(w, http.StatusNotFound, errors.New("session not found"))
+		return
+	}
+	branch := ""
+	if strings.HasPrefix(info.CWD, "/") {
+		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+		defer cancel()
+		out, err := exec.CommandContext(ctx, "git", "-C", info.CWD, "rev-parse", "--abbrev-ref", "HEAD").Output()
+		if err == nil {
+			branch = strings.TrimSpace(string(out))
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"branch": branch})
 }
 
 // ── 动作执行 ─────────────────────────────────────────────────────────────────

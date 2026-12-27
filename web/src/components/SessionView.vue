@@ -149,6 +149,8 @@ async function submitRename() {
     <ChatView
       v-else-if="activeView === 'chat' && view.chat"
       :view="view.chat"
+      :session-id="session.id"
+      :cwd="session.cwd"
       @option="pickOption"
       @answer="answerQuestion"
     />

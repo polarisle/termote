@@ -38,6 +38,7 @@ type parsedCache struct {
 	version string
 	msgs    []contract.ChatMessage
 	ctx     *contract.ContextUse
+	model   string
 }
 
 type Plugin struct {
@@ -107,7 +108,8 @@ func (p *Plugin) View(ctx context.Context, s *plugin.SessionInfo) (*contract.Liv
 				p.cacheMu.Lock()
 				cached, hit := p.cache[path]
 				if !hit || cached.version != version {
-					cached = parsedCache{version: version, msgs: ParseMessages(text, sessionID), ctx: ParseContext(text, sessionID)}
+					ctx, model := ParseContext(text, sessionID)
+					cached = parsedCache{version: version, msgs: ParseMessages(text, sessionID), ctx: ctx, model: model}
 					delete(p.cache, path)
 					p.cache[path] = cached
 					if len(p.cache) > 32 {
@@ -120,6 +122,7 @@ func (p *Plugin) View(ctx context.Context, s *plugin.SessionInfo) (*contract.Liv
 				p.cacheMu.Unlock()
 				chat.Messages = cached.msgs
 				chat.Context = cached.ctx
+				chat.Model = cached.model
 				if len(cached.msgs) >= maxMessages {
 					chat.Notice = "仅显示最近的对话历史。"
 				}

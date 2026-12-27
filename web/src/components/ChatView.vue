@@ -2,10 +2,11 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import MarkdownIt from 'markdown-it'
 import type { ChatMessage, ChatView as ChatViewData, QuestionAnswer } from '../types'
+import { fetchGitBranch } from '../api'
 import { escapeHtml, highlightLines, langForPath } from '../highlight'
 import 'highlight.js/styles/github-dark.css'
 
-const props = defineProps<{ view: ChatViewData }>()
+const props = defineProps<{ view: ChatViewData; sessionId: string; cwd?: string }>()
 const emit = defineEmits<{ option: [key: string]; answer: [prompt: string, answer: QuestionAnswer] }>()
 
 // html:false 转义原始 HTML；breaks 把单换行渲染成 <br>，适合聊天。
@@ -122,6 +123,23 @@ function ctxHot(c: { used: number; limit: number }): boolean {
   return c.used / c.limit >= 0.8
 }
 
+// ── 会话信息 popover：目录 / 分支 / 模型 ────────────────────────────────────
+
+const infoOpen = ref(false)
+const branch = ref('')
+const branchLoading = ref(false)
+
+async function toggleInfo() {
+  infoOpen.value = !infoOpen.value
+  if (infoOpen.value && branch.value === '' && !branchLoading.value) {
+    branchLoading.value = true
+    branch.value = await fetchGitBranch(props.sessionId).catch(() => '')
+    branchLoading.value = false
+  }
+}
+
+const shortCwd = computed(() => (props.cwd ?? '').replace(/^\/Users\/[^/]+/, '~'))
+
 const q = computed(() => props.view.question)
 
 function ans(a: QuestionAnswer) {
@@ -135,10 +153,25 @@ function ans(a: QuestionAnswer) {
     <div class="chat-status">
       <span v-if="view.working" class="working-dot" />
       <span v-if="view.working" class="status-text">工作中…</span>
-      <span v-else-if="view.prompt" class="status-text need">等待你的确认</span>
+      <span v-else-if="view.prompt || view.question" class="status-text need">等待你的确认</span>
       <span v-else-if="view.menu" class="status-text need">屏幕上有菜单</span>
       <span v-else class="status-text">空闲</span>
       <span v-if="view.context" class="status-ctx" :class="{ hot: ctxHot(view.context) }">{{ ctxText(view.context) }}</span>
+      <button v-if="view.model || view.context" class="info-btn" title="会话信息" @click.stop="toggleInfo">⋯</button>
+      <div v-if="infoOpen" class="info-popover" @click.stop>
+        <div class="info-row">
+          <span class="info-label">📁 目录</span>
+          <span class="info-val mono">{{ shortCwd || '—' }}</span>
+        </div>
+        <div class="info-row">
+          <span class="info-label">🌿 分支</span>
+          <span class="info-val mono">{{ branchLoading ? '…' : branch || '—' }}</span>
+        </div>
+        <div class="info-row">
+          <span class="info-label">🤖 模型</span>
+          <span class="info-val mono">{{ view.model || '—' }}</span>
+        </div>
+      </div>
     </div>
 
     <div class="chat-scroll" ref="scroller">
@@ -304,6 +337,62 @@ function ans(a: QuestionAnswer) {
 .status-ctx.hot {
   color: #e8b34b;
   font-weight: 600;
+}
+
+.info-btn {
+  flex: none;
+  color: var(--text-dim);
+  padding: 0 2px;
+  font-size: 15px;
+  line-height: 1;
+}
+
+.chat-status {
+  position: relative;
+}
+
+.info-popover {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 10px;
+  z-index: 12;
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 12px;
+  min-width: 200px;
+  max-width: min(320px, calc(100vw - 48px));
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
+}
+
+.info-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 5px 0;
+  font-size: 13px;
+}
+
+.info-row + .info-row {
+  border-top: 1px solid var(--border);
+}
+
+.info-label {
+  flex: none;
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
+.info-val {
+  min-width: 0;
+  word-break: break-all;
+  text-align: right;
+  flex: 1;
+}
+
+.info-val.mono {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 12px;
 }
 
 .chat-scroll {

@@ -176,6 +176,7 @@ export interface ChatView {
   question?: Question
   menu?: boolean
   context?: ContextUse
+  model?: string
   notice?: string
 }
 
