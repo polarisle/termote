@@ -81,6 +81,7 @@ onUnmounted(() => {
 
 <template>
   <div class="app-shell">
+    <div class="aurora" aria-hidden="true" />
     <div v-if="liveError" class="error-banner">{{ liveError }}</div>
     <div class="main-split">
       <div class="sidebar" v-show="wide || !selected">

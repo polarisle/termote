@@ -231,12 +231,13 @@ async function submitRename() {
   position: absolute;
   top: 44px;
   right: 10px;
-  background: var(--bg-raised);
-  border: 1px solid var(--border);
-  border-radius: 12px;
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  backdrop-filter: blur(28px) saturate(180%);
+  box-shadow: var(--rim), var(--shadow);
+  border-radius: 14px;
   padding: 6px;
   min-width: 180px;
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
 }
 
 .menu-item {
@@ -261,14 +262,15 @@ async function submitRename() {
   top: 90px;
   left: 50%;
   transform: translateX(-50%);
-  background: var(--bg-raised);
-  border: 1px solid var(--border);
-  border-radius: 12px;
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  backdrop-filter: blur(28px) saturate(180%);
+  box-shadow: var(--rim), var(--shadow);
+  border-radius: 14px;
   padding: 12px;
   display: flex;
   gap: 8px;
   width: min(400px, calc(100% - 32px));
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
 }
 
 .rename-box input {

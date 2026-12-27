@@ -355,6 +355,9 @@ function ans(a: QuestionAnswer) {
   gap: 8px;
   padding: 6px 14px;
   border-bottom: 1px solid var(--border);
+  background: linear-gradient(180deg, rgba(30, 38, 52, 0.5), rgba(22, 28, 38, 0.35));
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  backdrop-filter: blur(18px) saturate(170%);
   font-size: 12px;
   color: var(--text-dim);
 }
@@ -415,13 +418,14 @@ function ans(a: QuestionAnswer) {
   top: calc(100% + 4px);
   right: 10px;
   z-index: 12;
-  background: var(--bg-raised);
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  backdrop-filter: blur(28px) saturate(180%);
+  box-shadow: var(--rim), var(--shadow);
+  border-radius: 14px;
   padding: 8px 12px;
   min-width: 200px;
   max-width: min(320px, calc(100vw - 48px));
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
 }
 
 .info-row {
@@ -480,8 +484,9 @@ function ans(a: QuestionAnswer) {
 
 .bubble {
   max-width: 86%;
-  background: #2b3d55;
-  border-radius: 14px 14px 4px 14px;
+  background: linear-gradient(160deg, rgba(85, 170, 255, 0.24), rgba(127, 220, 255, 0.12));
+  box-shadow: var(--rim);
+  border-radius: 16px 16px 5px 16px;
   padding: 8px 12px;
   white-space: pre-wrap;
   word-break: break-word;
@@ -658,8 +663,23 @@ function ans(a: QuestionAnswer) {
 
 .prompt-card {
   border-top: 1px solid var(--border);
-  background: var(--bg-raised);
+  background: linear-gradient(0deg, rgba(26, 33, 45, 0.6), rgba(30, 38, 52, 0.42));
+  -webkit-backdrop-filter: blur(24px) saturate(175%);
+  backdrop-filter: blur(24px) saturate(175%);
   padding: 12px 14px calc(12px + env(safe-area-inset-bottom));
+}
+
+.prompt-option {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--border);
+  box-shadow: var(--rim);
+  background: var(--glass-soft);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  transition: background 0.15s ease;
 }
 
 .prompt-question {
@@ -669,19 +689,9 @@ function ans(a: QuestionAnswer) {
   white-space: pre-wrap;
 }
 
-.prompt-option {
-  display: block;
-  width: 100%;
-  text-align: left;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 10px 12px;
-  margin-bottom: 8px;
-}
-
 .prompt-option.selected {
   border-color: var(--accent);
-  background: rgba(77, 163, 255, 0.08);
+  background: rgba(85, 170, 255, 0.12);
 }
 
 .prompt-label {

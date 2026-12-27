@@ -81,7 +81,9 @@ onBeforeUnmount(() => {
 <style scoped>
 .task-card {
   border: 1px solid var(--border);
-  border-radius: 10px;
+  box-shadow: var(--rim);
+  background: var(--glass-soft);
+  border-radius: 12px;
   padding: 10px 12px;
   margin-bottom: 8px;
 }

@@ -89,13 +89,15 @@ function groups(sessions: Session[]): { windowId: number; items: Session[] }[] {
   padding: 6px 14px;
   border-radius: 999px;
   border: 1px solid var(--border);
+  background: var(--glass-soft);
+  box-shadow: var(--rim);
   color: var(--text-dim);
   font-size: 13px;
 }
 
 .chip.on {
-  background: var(--bg-raised);
-  color: var(--text);
+  background: var(--accent-dim);
+  color: #fff;
   border-color: var(--accent-dim);
 }
 

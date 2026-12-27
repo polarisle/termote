@@ -192,13 +192,18 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
 <style scoped>
 .composer-wrap {
   border-top: 1px solid var(--border);
-  background: var(--bg);
+  background: linear-gradient(0deg, rgba(24, 31, 42, 0.55), rgba(28, 36, 50, 0.4));
+  -webkit-backdrop-filter: blur(20px) saturate(170%);
+  backdrop-filter: blur(20px) saturate(170%);
 }
 
 .suggest {
   max-height: 200px;
   overflow-y: auto;
   border-bottom: 1px solid var(--border);
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
 }
 
 .suggest-row {
@@ -276,13 +281,14 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
 .composer input {
   flex: 1;
   min-width: 0;
-  background: var(--bg-raised);
+  background: rgba(10, 13, 18, 0.55);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 12px;
   color: var(--text);
   padding: 9px 12px;
   font-size: 15px;
   outline: none;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
 }
 
 .composer input:focus {
@@ -296,9 +302,9 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
 
 .composer-item {
   padding: 9px 12px;
-  border-radius: 8px;
-  background: var(--bg-raised);
-  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--glass-soft);
+  box-shadow: var(--rim);
   font-size: 13px;
   white-space: nowrap;
 }
@@ -312,12 +318,13 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
   bottom: calc(100% + 6px);
   right: 0;
   z-index: 14;
-  background: var(--bg-raised);
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  backdrop-filter: blur(28px) saturate(180%);
+  box-shadow: var(--rim), var(--shadow);
+  border-radius: 14px;
   padding: 5px;
   min-width: 210px;
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
 }
 
 .composer-menu-item {
@@ -349,10 +356,12 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
 .send-btn {
   flex: none;
   padding: 9px 18px;
-  border-radius: 8px;
-  background: var(--accent-dim);
+  border-radius: 999px;
+  background: linear-gradient(135deg, #3d8eea, #55aaff 55%, #7fdcff);
+  box-shadow: 0 4px 14px rgba(85, 170, 255, 0.35), var(--rim);
   color: #fff;
   font-size: 14px;
+  font-weight: 600;
 }
 
 .send-btn:disabled {
