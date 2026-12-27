@@ -403,13 +403,23 @@ button {
   }
 }
 
+/* 侧栏（列表页）：顶栏 + 可滚动列表；手机上是整屏，桌面是左列 */
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.session-list {
+  flex: 1;
+}
+
 @media (min-width: 900px) {
   .sidebar {
+    flex: none;
     width: 320px;
     border-right: 1px solid var(--border);
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
   }
   .detail {
     flex: 1;

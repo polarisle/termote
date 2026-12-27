@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { LiveSocket, fetchSessions } from './api'
+import { LiveSocket, fetchSessions, postAction } from './api'
 import type { LiveViewData, Session } from './types'
 import SessionList from './components/SessionList.vue'
 import SessionView from './components/SessionView.vue'
@@ -84,13 +84,12 @@ onUnmounted(() => {
     <div v-if="liveError" class="error-banner">{{ liveError }}</div>
     <div class="main-split">
       <div class="sidebar" v-show="wide || !selected">
-        <SessionList
-          :sessions="sessions"
-          :selected-id="selectedId"
-          :connected="connected"
-          :running="running"
-          @select="select"
-        />
+        <div class="topbar list-topbar">
+          <span class="conn-dot" :class="{ on: connected && running }" />
+          <div class="topbar-title">termote</div>
+          <button class="icon-btn" @click="postAction({ kind: 'new-window' })" title="新窗口">＋</button>
+        </div>
+        <SessionList :sessions="sessions" :selected-id="selectedId" @select="select" />
       </div>
       <div class="detail" v-if="selected">
         <SessionView :session="selected" :view="selectedView" :connected="connected" @back="back" />
