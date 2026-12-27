@@ -8,7 +8,7 @@
   --term-bg: rgba(10, 13, 18, 0.88);
   /* 玻璃表面（配合各处的 backdrop-filter） */
   --glass: rgba(26, 33, 45, 0.55);
-  --glass-strong: rgba(30, 38, 52, 0.72);
+  --glass-strong: rgba(30, 38, 52, 0.92);
   --glass-soft: rgba(255, 255, 255, 0.05);
   --bg-raised: var(--glass);
   --bg-hover: rgba(255, 255, 255, 0.07);
