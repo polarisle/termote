@@ -172,6 +172,8 @@ async function submitRename() {
     </div>
 
     <div v-if="windowTabs.length > 1" class="tab-strip">
+      <!-- 占位块：让第一行 tab 避开右上角的切换器，后续行可用全宽 -->
+      <div v-if="(view?.views.length ?? 0) > 1" class="switch-spacer" aria-hidden="true" />
       <button
         v-for="t in windowTabs"
         :key="t.id"
@@ -260,21 +262,31 @@ async function submitRename() {
 </template>
 
 <style scoped>
-/* 同窗口 tab 条（多 tab 时标题栏下） */
+/* 同窗口 tab 条（多 tab 时标题栏下）：tab 换行，切换器固定右上角 */
 .tab-strip {
+  position: relative;
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
-  overflow-x: auto;
   padding: 7px 10px;
   border-bottom: 1px solid var(--border);
   background: linear-gradient(180deg, rgba(26, 33, 45, 0.4), rgba(22, 28, 38, 0.3));
   -webkit-backdrop-filter: blur(16px) saturate(170%);
   backdrop-filter: blur(16px) saturate(170%);
-  scrollbar-width: none;
 }
 
-.tab-strip::-webkit-scrollbar {
-  display: none;
+.switch-spacer {
+  flex: none;
+  width: 96px;
+  height: 28px;
+  margin-left: auto;
+  order: -1;
+}
+
+.tab-strip-switch {
+  position: absolute;
+  top: 7px;
+  right: 10px;
 }
 
 .tab-chip {
@@ -308,11 +320,6 @@ async function submitRename() {
 
 .tab-dot.need {
   background: var(--danger);
-}
-
-/* tab 条里的切换器：推到行尾 */
-.tab-strip-switch {
-  margin-left: auto;
 }
 
 /* 视图切换：分段控件（segmented control） */
