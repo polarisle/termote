@@ -365,10 +365,13 @@ var (
 	separatorRe  = regexp.MustCompile(`^[─━═-]{3,}`)
 	spinnerRe    = regexp.MustCompile(`^\s*[^\s\w]\s+.*…\s*\((?:\d+h\s*)?(?:\d+m\s*)?\d+s\b`)
 	escRe        = regexp.MustCompile(`(?i)esc to interrupt`)
-	modeRe       = regexp.MustCompile(`(?i)([a-z][a-z -]*?)\s+on\b.*shift\+tab`)
-	modeHintRe   = regexp.MustCompile(`(?i)\? *for shortcuts|shift\+tab to cycle`)
-	menuRe       = regexp.MustCompile(`(?i)enter to (select|confirm)|↑/↓|arrow keys to navigate|esc to (cancel|go back)`)
-	boxTopRe     = regexp.MustCompile(`^[╭┌─━═]`)
+	// 状态行两种格式：有/无后台 shell。
+	//   ⏵⏵ bypass permissions on (shift+tab to cycle)
+	//   ⏵⏵ bypass permissions on · 1 shell · ↓ to manage
+	modeRe     = regexp.MustCompile(`(?i)([a-z][a-z -]+?)\s+on\b.*(?:shift\+tab|↓ to manage|to cycle)`)
+	modeHintRe = regexp.MustCompile(`(?i)\? *for shortcuts|shift\+tab to cycle`)
+	menuRe     = regexp.MustCompile(`(?i)enter to (select|confirm)|↑/↓|arrow keys to navigate|esc to (cancel|go back)`)
+	boxTopRe   = regexp.MustCompile(`^[╭┌─━═]`)
 )
 
 var cleanRe = regexp.MustCompile(`^[\s│┃|]+|[\s│┃|]+$`)
