@@ -336,7 +336,11 @@ func (p *Plugin) Exec(ctx context.Context, s *plugin.SessionInfo, a contract.Act
 		if full == "" || len(full) > 16000 || strings.ContainsAny(full, "\x00\x1b") {
 			return fmt.Errorf("消息内容不合法")
 		}
+		// ^U 先清输入框（行编辑代理可能已同步过内容，直接粘贴会叠加），
 		// 括号粘贴，Enter 稍后单独发送（同一批到达会被当作粘贴的一部分）。
+		if err := p.API.SendText(ctx, s.ID, "\x15"); err != nil {
+			return err
+		}
 		if err := p.API.SendText(ctx, s.ID, "\x1b[200~"+full+"\x1b[201~"); err != nil {
 			return err
 		}
@@ -393,4 +397,73 @@ func mustScreen(p *Plugin, ctx context.Context, sessionID string) string {
 		return ""
 	}
 	return text
+}
+
+// ── 行编辑代理：Claude Code 输入框的 ↑/↓ 历史（Tab 原样转发）──────────────
+
+// LineOp 把 web 输入框内容同步到 CC 的输入框（^U 清行 → 括号粘贴），
+// 执行一次行编辑键，再从屏幕的 "❯" 输入行读回。
+func (p *Plugin) LineOp(ctx context.Context, s *plugin.SessionInfo, text, op string) (line string, tail []string, err error) {
+	var key string
+	switch op {
+	case "tab":
+		key = "\t"
+	case "up":
+		key = "\x1b[A"
+	case "down":
+		key = "\x1b[B"
+	default:
+		return "", nil, fmt.Errorf("unsupported line op %q", op)
+	}
+	if err := p.API.SendText(ctx, s.ID, "\x15"); err != nil {
+		return "", nil, err
+	}
+	if text != "" {
+		if err := p.API.SendText(ctx, s.ID, "\x1b[200~"+text+"\x1b[201~"); err != nil {
+			return "", nil, err
+		}
+		time.Sleep(80 * time.Millisecond)
+	}
+	if err := p.API.SendText(ctx, s.ID, key); err != nil {
+		return "", nil, err
+	}
+	time.Sleep(250 * time.Millisecond)
+	screen, err := p.API.Screen(ctx, s.ID, 30)
+	if err != nil {
+		return "", nil, err
+	}
+	line, tail = parseCCInputLine(ScreenText(screen))
+	return line, tail, nil
+}
+
+// parseCCInputLine 取屏幕底部 "❯" 输入行的内容与其上方几行。
+func parseCCInputLine(screen string) (line string, tail []string) {
+	lines := strings.Split(screen, "\n")
+	idx := -1
+	for i := len(lines) - 1; i >= 0; i-- {
+		if strings.Contains(lines[i], "❯") {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return "", nil
+	}
+	l := lines[idx]
+	if i := strings.LastIndex(l, "❯"); i >= 0 {
+		l = l[i+len("❯"):]
+	}
+	line = strings.TrimLeft(l, "\u00a0 \t")
+	if idx > 0 {
+		n := 4
+		if idx < n {
+			n = idx
+		}
+		for _, x := range lines[idx-n : idx] {
+			if strings.TrimSpace(x) != "" {
+				tail = append(tail, x)
+			}
+		}
+	}
+	return line, tail
 }

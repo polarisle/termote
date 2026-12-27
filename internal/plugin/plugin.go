@@ -50,6 +50,12 @@ type WatchTargetProvider interface {
 	WatchTarget(s *SessionInfo) (path string, ok bool)
 }
 
+// LineOperator 由支持"行编辑代理"的插件实现（可选）：
+// 把 web 输入框内容同步到真实输入框，执行 Tab/↑/↓，读回当前行。
+type LineOperator interface {
+	LineOp(ctx context.Context, s *SessionInfo, text, op string) (line string, tail []string, err error)
+}
+
 // Registry 按顺序保存插件；Resolve 返回第一个认领者。
 type Registry struct {
 	plugins []SessionPlugin

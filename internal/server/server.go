@@ -30,7 +30,6 @@ import (
 	"termote/internal/jxa"
 	"termote/internal/live"
 	"termote/internal/plugin"
-	"termote/internal/plugin/shell"
 )
 
 type Server struct {
@@ -284,14 +283,14 @@ func (s *Server) handleLineOp(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, errors.New("session not found"))
 		return
 	}
-	sp, ok := s.plugins.Resolve(info).(*shell.Plugin)
+	lo, ok := s.plugins.Resolve(info).(plugin.LineOperator)
 	if !ok {
-		writeErr(w, http.StatusBadRequest, errors.New("仅 shell 会话支持行编辑"))
+		writeErr(w, http.StatusBadRequest, errors.New("该会话不支持行编辑"))
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
-	line, tail, err := sp.LineOp(ctx, info, req.Text, req.Op)
+	line, tail, err := lo.LineOp(ctx, info, req.Text, req.Op)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err)
 		return

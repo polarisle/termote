@@ -70,23 +70,21 @@ function onKeydown(e: KeyboardEvent) {
       return
     }
   }
-  // shell 会话：Tab/↑/↓ 代理给真实命令行（补全与历史）。
-  if (!props.isClaude) {
-    if (e.key === 'Tab') {
-      e.preventDefault()
-      void remoteLineOp('tab')
-      return
-    }
-    if (e.key === 'ArrowUp') {
-      e.preventDefault()
-      void remoteLineOp('up')
-      return
-    }
-    if (e.key === 'ArrowDown') {
-      e.preventDefault()
-      void remoteLineOp('down')
-      return
-    }
+  // Tab/↑/↓ 代理给真实输入框（shell 补全与历史；CC 输入历史）。
+  if (e.key === 'Tab') {
+    e.preventDefault()
+    void remoteLineOp('tab')
+    return
+  }
+  if (e.key === 'ArrowUp') {
+    e.preventDefault()
+    void remoteLineOp('up')
+    return
+  }
+  if (e.key === 'ArrowDown') {
+    e.preventDefault()
+    void remoteLineOp('down')
+    return
   }
   if (e.key === 'Enter') {
     e.preventDefault()
