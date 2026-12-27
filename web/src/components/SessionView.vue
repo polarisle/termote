@@ -108,10 +108,9 @@ async function answerQuestion(prompt: string, answer: QuestionAnswer) {
   await postAction({ kind: 'question', sessionId: props.session.id, prompt, answer })
 }
 
-async function menuAction(kind: 'new-window' | 'new-tab' | 'split' | 'close' | 'close-tab') {
+async function menuAction(kind: 'new-window' | 'new-tab' | 'close' | 'close-tab') {
   menuOpen.value = false
-  const path = kind === 'split' ? 'vertical' : undefined
-  await postAction({ kind, sessionId: props.session.id, path })
+  await postAction({ kind, sessionId: props.session.id })
 }
 
 function openRename() {
@@ -167,7 +166,6 @@ async function submitRename() {
       <div class="menu-sheet">
         <button class="menu-item" @click="menuAction('new-window')">新建窗口</button>
         <button class="menu-item" @click="menuAction('new-tab')">新建 Tab</button>
-        <button class="menu-item" @click="menuAction('split')">垂直分屏</button>
         <button class="menu-item danger" @click="menuAction('close')">关闭分屏</button>
         <button class="menu-item danger" @click="menuAction('close-tab')">关闭整个 Tab</button>
         <button class="menu-item" @click="openRename">重命名 Tab</button>

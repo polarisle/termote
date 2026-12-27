@@ -46,7 +46,6 @@ export interface Action {
     | 'focus'
     | 'new-window'
     | 'new-tab'
-    | 'split'
     | 'close'
     | 'close-tab'
     | 'rename'
