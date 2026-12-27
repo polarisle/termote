@@ -114,7 +114,18 @@ async function submitRename() {
 <template>
   <div class="view-area">
     <div class="topbar">
-      <button class="icon-btn" @click="emit('back')">‹</button>
+      <button class="icon-btn" title="返回" @click="emit('back')">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+          <path
+            d="M15 4l-8 8 8 8"
+            stroke="currentColor"
+            stroke-width="2.2"
+            fill="none"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </button>
       <div class="topbar-title">{{ session.name || session.cwd }}</div>
       <template v-if="(view?.views.length ?? 0) > 1">
         <button
