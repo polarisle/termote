@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { postAction } from '../api'
 import type { Session } from '../types'
 
 const props = defineProps<{
   sessions: Session[]
   selectedId: string | null
+  connected?: boolean
+  running?: boolean
 }>()
 
 const emit = defineEmits<{ select: [id: string] }>()
@@ -43,12 +46,16 @@ function groups(sessions: Session[]): { windowId: number; items: Session[] }[] {
 
 <template>
   <div class="session-list">
-    <div class="list-filter">
-      <button class="chip" :class="{ on: filter === 'all' }" @click="filter = 'all'">全部</button>
-      <button class="chip" :class="{ on: filter === 'blocked' }" @click="filter = 'blocked'">
-        需要处理
-        <span v-if="blockedCount" class="chip-count">{{ blockedCount }}</span>
-      </button>
+    <div class="list-header">
+      <div class="list-filter">
+        <button class="chip" :class="{ on: filter === 'all' }" @click="filter = 'all'">全部</button>
+        <button class="chip" :class="{ on: filter === 'blocked' }" @click="filter = 'blocked'">
+          需要处理
+          <span v-if="blockedCount" class="chip-count">{{ blockedCount }}</span>
+        </button>
+      </div>
+      <span class="conn-dot" :class="{ on: connected && running }" />
+      <button class="icon-btn" title="新窗口" @click="postAction({ kind: 'new-window' })">＋</button>
     </div>
     <div v-if="!shown.length" class="sparse">
       {{ filter === 'blocked' ? '没有等待确认的会话' : '没有找到 iTerm2 会话' }}
@@ -79,10 +86,21 @@ function groups(sessions: Session[]): { windowId: number; items: Session[] }[] {
 </template>
 
 <style scoped>
+.list-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: calc(10px + env(safe-area-inset-top)) 6px 4px;
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+  z-index: 4;
+}
+
 .list-filter {
   display: flex;
   gap: 8px;
-  padding: 10px 6px 4px;
+  flex: 1;
 }
 
 .chip {
