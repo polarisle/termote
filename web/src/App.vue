@@ -85,8 +85,19 @@ onUnmounted(() => {
     <div class="main-split">
       <div class="sidebar" v-show="wide || !selected">
         <div class="topbar list-topbar">
-          <span class="conn-dot" :class="{ on: connected && running }" />
-          <div class="topbar-title">termote</div>
+          <svg class="logo" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+            <rect x="1" y="1" width="22" height="22" rx="5.5" fill="#171d23" />
+            <path
+              d="M7 8l4.5 4L7 16"
+              stroke="#4da3ff"
+              stroke-width="2.2"
+              fill="none"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path d="M13.5 16h4" stroke="#4da3ff" stroke-width="2.2" stroke-linecap="round" />
+          </svg>
+          <div class="topbar-title">Termote</div>
           <button class="icon-btn" @click="postAction({ kind: 'new-window' })" title="新窗口">＋</button>
         </div>
         <SessionList :sessions="sessions" :selected-id="selectedId" @select="select" />

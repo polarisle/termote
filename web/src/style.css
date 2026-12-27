@@ -140,6 +140,11 @@ button {
   z-index: 5;
 }
 
+.topbar .logo {
+  flex: none;
+  border-radius: 5px;
+}
+
 .topbar-title {
   flex: 1;
   min-width: 0;
