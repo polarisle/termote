@@ -167,6 +167,10 @@ function ans(a: QuestionAnswer) {
         @click.stop="emit('modeCycle')"
       >
         {{ view.mode }}
+        <svg class="mode-swap" viewBox="0 0 16 16" width="11" height="11" aria-hidden="true">
+          <path d="M12.5 5.5H2.5m0 0 2.6-2.6M2.5 5.5l2.6 2.6" />
+          <path d="M3.5 10.5h10m0 0-2.6-2.6m2.6 2.6-2.6 2.6" />
+        </svg>
       </button>
       <span v-if="view.context" class="status-ctx" :class="{ hot: ctxHot(view.context) }">{{ ctxText(view.context) }}</span>
       <button v-if="view.model || view.context" class="info-btn" title="会话信息" @click.stop="toggleInfo">⋯</button>
@@ -343,12 +347,29 @@ function ans(a: QuestionAnswer) {
 /* 状态行右侧组：模式 → 上下文 → ⋯；mode/ctx 谁在组首谁吃掉左侧空隙 */
 .status-mode {
   margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-family: ui-monospace, Menlo, monospace;
   font-size: 12px;
   color: var(--accent);
   padding: 1px 8px;
   border: 1px solid var(--accent-dim);
   border-radius: 999px;
+}
+
+.mode-swap {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.75;
+}
+
+.status-mode:active .mode-swap {
+  opacity: 1;
 }
 
 .status-ctx {
