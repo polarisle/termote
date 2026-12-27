@@ -26,7 +26,7 @@ const plist = `<?xml version="1.0" encoding="UTF-8"?>
 </plist>
 `
 
-func setup() error {
+func autostart() error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err

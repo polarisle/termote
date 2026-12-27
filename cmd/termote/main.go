@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"flag"
 	"log/slog"
 	"net/http"
@@ -26,12 +27,25 @@ func main() {
 	addr := flag.String("addr", ":7746", "listen address (default: all interfaces, LAN access)")
 	webDist := flag.String("web-dist", "web/dist", "path to the built web assets")
 	flag.Parse()
-	if len(os.Args) > 1 && os.Args[1] == "setup" {
-		if err := setup(); err != nil {
-			fmt.Fprintln(os.Stderr, "setup failed:", err)
-			os.Exit(1)
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "autostart":
+			if err := autostart(); err != nil {
+				fmt.Fprintln(os.Stderr, "autostart failed:", err)
+				os.Exit(1)
+			}
+			return
+		case "stop":
+			home, _ := os.UserHomeDir()
+			plist := filepath.Join(home, "Library", "LaunchAgents", "dev.termote.plist")
+			fmt.Println(run("launchctl", "unload", plist))
+			return
+		case "start":
+			home, _ := os.UserHomeDir()
+			plist := filepath.Join(home, "Library", "LaunchAgents", "dev.termote.plist")
+			fmt.Println(run("launchctl", "load", plist))
+			return
 		}
-		return
 	}
 
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
