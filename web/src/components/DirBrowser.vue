@@ -47,6 +47,10 @@ function pick(name: string) {
         <div v-if="error" class="sparse">{{ error }}</div>
         <div v-else-if="!folder" class="sparse">读取中…</div>
         <template v-else>
+          <button v-if="folder.parent" class="folder-row up" @click="load(folder.parent)">
+            <span class="name">..</span>
+            <span class="chev">‹</span>
+          </button>
           <button
             v-for="e in folder.entries"
             :key="e.name"

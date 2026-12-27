@@ -375,6 +375,11 @@ button {
   color: var(--text-dim);
 }
 
+.folder-row.up .name {
+  color: var(--accent);
+  font-family: ui-monospace, Menlo, monospace;
+}
+
 .folder-row .chev {
   color: var(--text-dim);
   flex: none;

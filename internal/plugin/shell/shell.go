@@ -124,9 +124,6 @@ func (p *Plugin) Exec(ctx context.Context, s *plugin.SessionInfo, a contract.Act
 		if err != nil {
 			return err
 		}
-		if !allowedDir(path) {
-			return fmt.Errorf("refusing to cd outside home or /tmp")
-		}
 		return p.API.SendText(ctx, s.ID, "cd "+shellQuote(path)+"\r")
 	default:
 		return fmt.Errorf("shell plugin: unsupported action %q", a.Kind)
@@ -193,23 +190,6 @@ func homeDir() string {
 		return u.HomeDir
 	}
 	return ""
-}
-
-// allowedDir 限制 cd 目标在家目录或 /tmp 内（与目录浏览接口同一口径）。
-func allowedDir(path string) bool {
-	home := homeDir()
-	if home != "" && within(path, home) {
-		return true
-	}
-	return within(path, "/tmp") || within(path, "/private/tmp") || within(path, "/var/folders")
-}
-
-func within(path, root string) bool {
-	rel, err := filepath.Rel(root, path)
-	if err != nil {
-		return false
-	}
-	return rel != ".." && !strings.HasPrefix(rel, "../")
 }
 
 func resolveDir(path string) (string, error) {

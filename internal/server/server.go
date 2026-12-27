@@ -13,7 +13,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -259,17 +258,13 @@ func (s *Server) handleFS(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
-	if !allowedBrowseRoot(abs) {
-		writeErr(w, http.StatusForbidden, fmt.Errorf("browsing is limited to your home folder and /tmp"))
-		return
-	}
 	entries, err := os.ReadDir(abs)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
 	folder := contract.Folder{Path: abs, Entries: []contract.FolderEntry{}}
-	if parent := filepath.Dir(abs); parent != abs && allowedBrowseRoot(parent) {
+	if parent := filepath.Dir(abs); parent != abs {
 		folder.Parent = parent
 	}
 	for _, e := range entries {
@@ -289,21 +284,6 @@ func (s *Server) handleFS(w http.ResponseWriter, r *http.Request) {
 		return folder.Entries[i].Name < folder.Entries[j].Name
 	})
 	writeJSON(w, http.StatusOK, folder)
-}
-
-// allowedBrowseRoot 与 shell 插件的 allowedDir 同一口径：家目录与临时目录。
-func allowedBrowseRoot(path string) bool {
-	if home, err := os.UserHomeDir(); err == nil {
-		if rel, err := filepath.Rel(home, path); err == nil && rel != ".." && !strings.HasPrefix(rel, "../") {
-			return true
-		}
-	}
-	for _, root := range []string{"/tmp", "/private/tmp", "/var/folders"} {
-		if rel, err := filepath.Rel(root, path); err == nil && (rel == "." || (rel != ".." && !strings.HasPrefix(rel, "../"))) {
-			return true
-		}
-	}
-	return false
 }
 
 // ── WebSocket ────────────────────────────────────────────────────────────────
