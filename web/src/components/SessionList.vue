@@ -57,37 +57,72 @@ const windowGroups = computed(() => {
       {{ filter === 'blocked' ? '没有等待确认的会话' : '没有找到 iTerm2 会话' }}
     </div>
     <div v-for="g in windowGroups" :key="g.windowId" class="window-card">
-      <button
-        v-for="s in g.items"
-        :key="s.id"
-        class="session-row"
-        :class="{ active: s.id === selectedId }"
-        @click="emit('select', s.id)"
-      >
-        <span class="session-dot" :class="{ busy: s.processing, need: s.attention === 'blocked', done: s.attention === 'done' }" />
-        <span class="session-main">
-          <div class="session-name">
-            {{ s.name || '(unnamed)' }}
-            <span v-if="s.attention === 'done'" class="tag done">完成</span>
-            <span v-else-if="s.attention === 'blocked'" class="tag need">需要你</span>
-          </div>
-          <div v-if="s.attention === 'blocked' && s.ask" class="session-ask">{{ s.ask }}</div>
-          <div class="session-cwd">{{ shortCwd(s.cwd) || s.tty }}</div>
-        </span>
-        <span class="session-pos">{{ s.tabIndex }}·{{ s.paneIndex }}</span>
-      </button>
+      <div class="window-tags">
+        <button
+          v-for="s in g.items"
+          :key="s.id"
+          class="session-tag"
+          :class="{ active: s.id === selectedId, need: s.attention === 'blocked', done: s.attention === 'done' }"
+          :title="s.attention === 'blocked' && s.ask ? s.ask : shortCwd(s.cwd) || s.tty"
+          @click="emit('select', s.id)"
+        >
+          <span class="session-dot" :class="{ busy: s.processing, need: s.attention === 'blocked', done: s.attention === 'done' }" />
+          <span class="tag-text">{{ s.name || '(unnamed)' }}</span>
+        </button>
+      </div>
     </div>
   </div>
 </template>
 
 <style scoped>
-/* 以 window 为单位的分组卡片 */
+/* 以 window 为单位的分组：内含标签式会话 */
 .window-card {
   background: var(--glass-soft);
   box-shadow: var(--rim);
   border-radius: 14px;
-  padding: 4px;
+  padding: 8px;
   margin-bottom: 10px;
+}
+
+.window-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.session-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 5px 12px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 12.5px;
+  color: var(--text-dim);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.session-tag:active,
+.session-tag.active {
+  background: var(--accent-dim);
+  color: #fff;
+}
+
+.session-tag.need {
+  background: rgba(255, 107, 107, 0.12);
+  color: var(--danger);
+}
+
+.session-tag.done {
+  color: var(--ok);
+}
+
+.tag-text {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .list-filter {
