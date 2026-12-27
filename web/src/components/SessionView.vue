@@ -11,10 +11,11 @@ import TaskPanel from './TaskPanel.vue'
 
 const props = defineProps<{
   session: Session
+  sessions: Session[]
   view: LiveViewData | null
 }>()
 
-const emit = defineEmits<{ back: [] }>()
+const emit = defineEmits<{ back: []; switch: [id: string] }>()
 
 const browserOpen = ref(false)
 const menuOpen = ref(false)
@@ -53,6 +54,13 @@ const activeView = computed(() => {
   if (viewKind.value && props.view?.views.includes(viewKind.value)) return viewKind.value
   return props.view?.view ?? 'terminal'
 })
+
+// 同窗口的 tab 条：多 tab 时显示在标题栏下，点击切换。
+const windowTabs = computed(() =>
+  props.sessions
+    .filter((s) => s.windowId === props.session.windowId)
+    .sort((a, b) => a.tabIndex - b.tabIndex),
+)
 
 // 工具条项按 Placement 分流：工具条 vs composer 行内。
 const barItems = computed(() => (props.view?.toolbar ?? []).filter((t) => t.placement !== 'composer'))
@@ -162,6 +170,19 @@ async function submitRename() {
       </button>
     </div>
 
+    <div v-if="windowTabs.length > 1" class="tab-strip">
+      <button
+        v-for="t in windowTabs"
+        :key="t.id"
+        class="tab-chip"
+        :class="{ on: t.id === session.id }"
+        @click="t.id !== session.id && emit('switch', t.id)"
+      >
+        <span v-if="t.attention === 'blocked'" class="tab-dot need" />
+        {{ t.tabName || t.name || `Tab ${t.tabIndex}` }}
+      </button>
+    </div>
+
     <div v-if="menuOpen" class="menu-sheet-mask" @click.self="menuOpen = false">
       <div class="menu-sheet">
         <button class="menu-item" @click="menuAction('new-window')">新建窗口</button>
@@ -227,6 +248,56 @@ async function submitRename() {
 </template>
 
 <style scoped>
+/* 同窗口 tab 条（多 tab 时标题栏下） */
+.tab-strip {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  background: linear-gradient(180deg, rgba(26, 33, 45, 0.4), rgba(22, 28, 38, 0.3));
+  -webkit-backdrop-filter: blur(16px) saturate(170%);
+  backdrop-filter: blur(16px) saturate(170%);
+  scrollbar-width: none;
+}
+
+.tab-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.tab-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 150px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--glass-soft);
+  box-shadow: var(--rim);
+  font-size: 12px;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tab-chip.on {
+  background: var(--accent-dim);
+  color: #fff;
+}
+
+.tab-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.tab-dot.need {
+  background: var(--danger);
+}
+
 /* 视图切换：分段控件（segmented control） */
 .view-switch {
   display: flex;

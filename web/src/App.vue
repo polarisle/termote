@@ -104,7 +104,7 @@ onUnmounted(() => {
         <SessionList :sessions="sessions" :selected-id="selectedId" @select="select" />
       </div>
       <div class="detail" v-if="selected">
-        <SessionView :session="selected" :view="selectedView" @back="back" />
+        <SessionView :session="selected" :sessions="sessions" :view="selectedView" @back="back" @switch="select" />
       </div>
     </div>
   </div>
