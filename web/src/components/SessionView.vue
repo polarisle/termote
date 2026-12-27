@@ -150,7 +150,8 @@ async function submitRename() {
         </svg>
       </button>
       <div class="topbar-title">{{ session.name || session.cwd }}</div>
-      <div v-if="(view?.views.length ?? 0) > 1" class="view-switch">
+      <!-- 单 tab：切换留在标题栏；多 tab：挪到 tab 条（见下） -->
+      <div v-if="(view?.views.length ?? 0) > 1 && windowTabs.length <= 1" class="view-switch">
         <button
           v-for="kind in view!.views"
           :key="kind"
@@ -181,6 +182,17 @@ async function submitRename() {
         <span v-if="t.attention === 'blocked'" class="tab-dot need" />
         {{ t.tabName || t.name || `Tab ${t.tabIndex}` }}
       </button>
+      <div v-if="(view?.views.length ?? 0) > 1" class="view-switch tab-strip-switch">
+        <button
+          v-for="kind in view!.views"
+          :key="kind"
+          class="view-seg"
+          :class="{ on: kind === activeView }"
+          @click="switchView(kind)"
+        >
+          {{ kind === 'chat' ? 'CC' : 'shell' }}
+        </button>
+      </div>
     </div>
 
     <div v-if="menuOpen" class="menu-sheet-mask" @click.self="menuOpen = false">
@@ -296,6 +308,11 @@ async function submitRename() {
 
 .tab-dot.need {
   background: var(--danger);
+}
+
+/* tab 条里的切换器：推到行尾 */
+.tab-strip-switch {
+  margin-left: auto;
 }
 
 /* 视图切换：分段控件（segmented control） */
