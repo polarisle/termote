@@ -7,7 +7,11 @@ import { escapeHtml, highlightLines, langForPath } from '../highlight'
 import 'highlight.js/styles/github-dark.css'
 
 const props = defineProps<{ view: ChatViewData; sessionId: string; cwd?: string }>()
-const emit = defineEmits<{ option: [key: string]; answer: [prompt: string, answer: QuestionAnswer] }>()
+const emit = defineEmits<{
+  option: [key: string]
+  answer: [prompt: string, answer: QuestionAnswer]
+  modeCycle: []
+}>()
 
 // html:false 转义原始 HTML；breaks 把单换行渲染成 <br>，适合聊天。
 const md = new MarkdownIt({ html: false, breaks: true, linkify: true })
@@ -156,6 +160,14 @@ function ans(a: QuestionAnswer) {
       <span v-else-if="view.prompt || view.question" class="status-text need">等待你的确认</span>
       <span v-else-if="view.menu" class="status-text need">屏幕上有菜单</span>
       <span v-else class="status-text">空闲</span>
+      <button
+        v-if="view.mode"
+        class="status-mode"
+        :title="view.mode + '（点击切换，等同 shift+tab）'"
+        @click.stop="emit('modeCycle')"
+      >
+        {{ view.mode }}
+      </button>
       <span v-if="view.context" class="status-ctx" :class="{ hot: ctxHot(view.context) }">{{ ctxText(view.context) }}</span>
       <button v-if="view.model || view.context" class="info-btn" title="会话信息" @click.stop="toggleInfo">⋯</button>
       <div v-if="infoOpen" class="info-popover" @click.stop>
@@ -328,10 +340,25 @@ function ans(a: QuestionAnswer) {
   color: #e8b34b;
 }
 
+/* 状态行右侧组：模式 → 上下文 → ⋯；mode/ctx 谁在组首谁吃掉左侧空隙 */
+.status-mode {
+  margin-left: auto;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 12px;
+  color: var(--accent);
+  padding: 1px 8px;
+  border: 1px solid var(--accent-dim);
+  border-radius: 999px;
+}
+
 .status-ctx {
   margin-left: auto;
   font-family: ui-monospace, Menlo, monospace;
   color: var(--text-dim);
+}
+
+.status-mode + .status-ctx {
+  margin-left: 8px;
 }
 
 .status-ctx.hot {

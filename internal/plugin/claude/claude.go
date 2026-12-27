@@ -143,12 +143,6 @@ func (p *Plugin) toolbar(s *plugin.SessionInfo, mode string, working bool, quest
 		return contract.ToolbarItem{ID: id, Label: label, Action: &contract.Action{Kind: "key", SessionID: s.ID, Key: k}}
 	}
 	var items []contract.ToolbarItem
-	if mode != "" {
-		items = append(items, contract.ToolbarItem{
-			ID: "mode", Label: modeLabel(mode),
-			Action: &contract.Action{Kind: "key", SessionID: s.ID, Key: "shift-tab"},
-		})
-	}
 	if working {
 		// 工作中：停止（= Esc 打断）已够，不再重复显示 esc。
 		items = append(items, contract.ToolbarItem{
@@ -176,20 +170,6 @@ func (p *Plugin) toolbar(s *plugin.SessionInfo, mode string, working bool, quest
 		},
 	})
 	return items
-}
-
-func modeLabel(mode string) string {
-	switch mode {
-	case "default":
-		return "默认模式"
-	case "accept edits", "accept edits on":
-		return "接受编辑"
-	case "plan mode", "plan":
-		return "计划模式"
-	case "bypass permissions", "bypass permissions on":
-		return "跳过确认"
-	}
-	return mode
 }
 
 // answering 序列化每个会话的问答（每步都要读屏幕定位光标，不能并发）。
