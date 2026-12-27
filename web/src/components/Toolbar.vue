@@ -12,13 +12,7 @@ function tap(item: ToolbarItem) {
 
 <template>
   <div class="toolbar">
-    <button
-      v-for="item in items"
-      :key="item.id"
-      class="tool-btn"
-      :class="{ primary: item.id === 'cd' }"
-      @click="tap(item)"
-    >
+    <button v-for="item in items" :key="item.id" class="tool-btn" @click="tap(item)">
       {{ item.label }}
     </button>
   </div>
