@@ -113,8 +113,13 @@ watch(
   },
 )
 
-function ctxPercent(c: { used: number; limit: number }): string {
-  return ((c.used / c.limit) * 100).toFixed(c.used / c.limit < 0.1 ? 1 : 0)
+function ctxText(c: { used: number; limit: number }): string {
+  const fmt = (n: number) => `${Math.round(n / 1000)}k`
+  return `🧠 ${fmt(c.used)}/${fmt(c.limit)}`
+}
+
+function ctxHot(c: { used: number; limit: number }): boolean {
+  return c.used / c.limit >= 0.8
 }
 
 const q = computed(() => props.view.question)
@@ -133,7 +138,7 @@ function ans(a: QuestionAnswer) {
       <span v-else-if="view.prompt" class="status-text need">等待你的确认</span>
       <span v-else-if="view.menu" class="status-text need">屏幕上有菜单</span>
       <span v-else class="status-text">空闲</span>
-      <span v-if="view.context" class="status-ctx">{{ ctxPercent(view.context) }}%</span>
+      <span v-if="view.context" class="status-ctx" :class="{ hot: ctxHot(view.context) }">{{ ctxText(view.context) }}</span>
     </div>
 
     <div class="chat-scroll" ref="scroller">
@@ -293,6 +298,12 @@ function ans(a: QuestionAnswer) {
 .status-ctx {
   margin-left: auto;
   font-family: ui-monospace, Menlo, monospace;
+  color: var(--text-dim);
+}
+
+.status-ctx.hot {
+  color: #e8b34b;
+  font-weight: 600;
 }
 
 .chat-scroll {
