@@ -135,17 +135,17 @@ async function submitRename() {
         </svg>
       </button>
       <div class="topbar-title">{{ session.name || session.cwd }}</div>
-      <template v-if="(view?.views.length ?? 0) > 1">
+      <div v-if="(view?.views.length ?? 0) > 1" class="view-switch">
         <button
           v-for="kind in view!.views"
           :key="kind"
-          class="icon-btn"
-          :style="kind === activeView ? 'color: var(--accent)' : ''"
+          class="view-seg"
+          :class="{ on: kind === activeView }"
           @click="switchView(kind)"
         >
-          {{ kind === 'chat' ? '聊天' : '终端' }}
+          {{ kind === 'chat' ? 'CC' : 'shell' }}
         </button>
-      </template>
+      </div>
       <button class="icon-btn" title="更多" @click="menuOpen = !menuOpen">
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
           <circle cx="5" cy="12" r="1.9" fill="currentColor" />
@@ -220,6 +220,32 @@ async function submitRename() {
 </template>
 
 <style scoped>
+/* 视图切换：分段控件（segmented control） */
+.view-switch {
+  display: flex;
+  gap: 2px;
+  flex: none;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--glass-soft);
+  box-shadow: var(--rim);
+}
+
+.view-seg {
+  padding: 5px 14px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-dim);
+  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.view-seg.on {
+  background: linear-gradient(135deg, #3d8eea, #55aaff 55%, #7fdcff);
+  color: #fff;
+  box-shadow: 0 2px 12px rgba(85, 170, 255, 0.45);
+}
+
 .menu-sheet-mask {
   position: absolute;
   inset: 0;
