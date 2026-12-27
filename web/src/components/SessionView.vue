@@ -53,6 +53,14 @@ const activeView = computed(() => {
   return props.view?.view ?? 'terminal'
 })
 
+// 工具条项按 Placement 分流：工具条 vs composer 行内。
+const barItems = computed(() => (props.view?.toolbar ?? []).filter((t) => t.placement !== 'composer'))
+const composerItems = computed(() => (props.view?.toolbar ?? []).filter((t) => t.placement === 'composer'))
+
+async function onComposerAction(item: { action?: import('../types').Action }) {
+  if (item.action) await postAction({ ...item.action, sessionId: props.session.id })
+}
+
 function switchView(kind: string) {
   viewKind.value = kind
   localStorage.setItem(`termote:view:${props.session.id}`, kind)
@@ -157,13 +165,16 @@ async function submitRename() {
     <div v-else class="sparse">该插件未提供此视图</div>
 
     <template v-if="view">
-      <Toolbar :items="view.toolbar" @run="onToolbar" @open="(hook) => hook === 'dir-browser' && (browserOpen = true)" />
+      <Toolbar :items="barItems" @run="onToolbar" @open="(hook) => hook === 'dir-browser' && (browserOpen = true)" />
     </template>
     <Composer
       :session-id="session.id"
       :is-claude="isClaude"
       :skills="skills"
+      :composer-items="composerItems"
       @send="send"
+      @action="onComposerAction"
+      @open="(hook) => hook === 'dir-browser' && (browserOpen = true)"
       :placeholder="isClaude ? '发送给 Claude…（/ 看技能）' : session.atPrompt ? '输入命令…' : '注意：前台程序不是 shell'"
     />
 

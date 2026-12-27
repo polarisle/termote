@@ -67,9 +67,9 @@ type Upload struct {
 	Name     string `json:"name"`
 }
 
-// ToolbarItem 是输入框上方工具条的一个按钮。可见性由服务端插件算好，
+// ToolbarItem 是工具条/composer 的一个按钮。可见性由服务端插件算好，
 // 前端只渲染收到的条目。按钮要么触发一个服务端 Action，要么打开一个
-// 前端 UI 钩子（Opens，如目录浏览面板），二者互斥。
+// 前端 UI 钩子（Opens，如目录浏览面板），要么弹出子菜单（Menu），三者互斥。
 type ToolbarItem struct {
 	ID    string `json:"id"`
 	Label string `json:"label"`
@@ -77,6 +77,11 @@ type ToolbarItem struct {
 	Action *Action `json:"action,omitempty"`
 	// Opens 是前端 UI 钩子（"dir-browser" = 打开目录浏览面板）。
 	Opens string `json:"opens,omitempty"`
+	// Menu 是点击后弹出 popover 的子菜单项。
+	Menu []ToolbarItem `json:"menu,omitempty"`
+	// Placement："composer" = 渲染在输入框行内（发送按钮旁），
+	// 空 = 输入框上方的工具条。
+	Placement string `json:"placement,omitempty"`
 	// Destructive 标记需要二次确认的按钮（预留）。
 	Destructive bool `json:"destructive,omitempty"`
 }

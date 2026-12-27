@@ -69,6 +69,8 @@ export interface ToolbarItem {
   label: string
   action?: Action
   opens?: string // "dir-browser"
+  menu?: ToolbarItem[]
+  placement?: string // "composer" = 输入框行内
   destructive?: boolean
 }
 

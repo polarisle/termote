@@ -159,6 +159,20 @@ func (p *Plugin) toolbar(s *plugin.SessionInfo, mode string, working bool, quest
 	if menu && question == nil && prompt == nil {
 		items = append(items, key("up", "↑", "up"), key("down", "↓", "down"), key("enter", "⏎", "enter"))
 	}
+	// composer 行内按钮：常用命令。
+	items = append(items, contract.ToolbarItem{
+		ID: "cmds", Label: "常用", Placement: "composer",
+		Menu: []contract.ToolbarItem{
+			{
+				ID: "clear", Label: "/clear  清空上下文",
+				Action: &contract.Action{Kind: "send", SessionID: s.ID, Text: "/clear"},
+			},
+			{
+				ID: "model", Label: "/model  切换模型",
+				Action: &contract.Action{Kind: "send", SessionID: s.ID, Text: "/model"},
+			},
+		},
+	})
 	return items
 }
 

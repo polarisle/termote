@@ -1,16 +1,21 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { uploadFile } from '../api'
-import type { InputSkill, Upload } from '../types'
+import type { InputSkill, ToolbarItem, Upload } from '../types'
 
 const props = defineProps<{
   placeholder?: string
   skills?: InputSkill[]
   isClaude?: boolean
   sessionId: string
+  composerItems?: ToolbarItem[]
 }>()
 
-const emit = defineEmits<{ send: [text: string, files: Upload[]] }>()
+const emit = defineEmits<{
+  send: [text: string, files: Upload[]]
+  action: [item: ToolbarItem]
+  open: [hook: string]
+}>()
 
 const text = ref('')
 const files = ref<Upload[]>([])
@@ -89,6 +94,25 @@ async function onPickFile(ev: Event) {
   }
   uploading.value = false
 }
+
+// composer 行内插件按钮（带子菜单 popover）。
+const menuFor = ref<string | null>(null)
+
+function tapComposerItem(item: ToolbarItem) {
+  if (item.menu?.length) {
+    menuFor.value = menuFor.value === item.id ? null : item.id
+    return
+  }
+  menuFor.value = null
+  if (item.opens) emit('open', item.opens)
+  else if (item.action) emit('action', item)
+}
+
+function tapMenuItem(item: ToolbarItem) {
+  menuFor.value = null
+  if (item.opens) emit('open', item.opens)
+  else if (item.action) emit('action', item)
+}
 </script>
 
 <template>
@@ -129,6 +153,21 @@ async function onPickFile(ev: Event) {
         @keydown="onKeydown"
         @focus="slash && (showSuggest = true)"
       />
+      <template v-if="composerItems?.length">
+        <div v-for="item in composerItems" :key="item.id" class="composer-item-wrap">
+          <button v-if="!item.menu?.length" class="composer-item" @click="tapComposerItem(item)">
+            {{ item.label }}
+          </button>
+          <button v-else class="composer-item" :class="{ on: menuFor === item.id }" @click="tapComposerItem(item)">
+            {{ item.label }} ▾
+          </button>
+          <div v-if="item.menu?.length && menuFor === item.id" class="composer-menu" @click.stop>
+            <button v-for="mi in item.menu" :key="mi.id" class="composer-menu-item" @click="tapMenuItem(mi)">
+              {{ mi.label }}
+            </button>
+          </div>
+        </div>
+      </template>
       <button class="send-btn" :disabled="!text.trim() && !files.length" @click="submit()">发送</button>
     </div>
   </div>
@@ -232,6 +271,51 @@ async function onPickFile(ev: Event) {
 
 .composer input:focus {
   border-color: var(--accent-dim);
+}
+
+.composer-item-wrap {
+  position: relative;
+  flex: none;
+}
+
+.composer-item {
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.composer-item.on {
+  border-color: var(--accent-dim);
+}
+
+.composer-menu {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  right: 0;
+  z-index: 14;
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 5px;
+  min-width: 190px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
+}
+
+.composer-menu-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 7px;
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+
+.composer-menu-item:hover {
+  background: var(--bg-hover);
 }
 
 .send-btn {
