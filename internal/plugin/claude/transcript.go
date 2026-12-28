@@ -60,8 +60,9 @@ func tag(text, name string) string {
 }
 
 // taggedMessages 把 Claude Code 写进对话的标签事件（后台任务、斜杠命令、! 命令）
-// 转成普通消息。
-func taggedMessages(text, id string) []contract.ChatMessage {
+// 转成普通消息。第二个返回值表示文本是否为已识别的标签事件：
+// 是则不再按普通消息处理（即使转换结果为空，如无输出的 bash-stdout）。
+func taggedMessages(text, id string) ([]contract.ChatMessage, bool) {
 	t := strings.TrimSpace(text)
 	switch {
 	case strings.HasPrefix(t, "<task-notification>"):
@@ -107,35 +108,35 @@ func taggedMessages(text, id string) []contract.ChatMessage {
 		if rest != "" {
 			out = append(out, contract.ChatMessage{ID: id + ":rest", Role: "user", Text: bounded(rest)})
 		}
-		return out
+		return out, true
 	case strings.HasPrefix(t, "<command-name>"), strings.HasPrefix(t, "<command-message>"), strings.HasPrefix(t, "<command-args>"):
 		name := tag(t, "command-name")
 		if name == "" {
 			name = "/" + tag(t, "command-message")
 		}
-		return []contract.ChatMessage{{ID: id, Role: "user", Text: bounded(strings.Join(nonEmpty(name, tag(t, "command-args")), " "))}}
+		return []contract.ChatMessage{{ID: id, Role: "user", Text: bounded(strings.Join(nonEmpty(name, tag(t, "command-args")), " "))}}, true
 	case strings.HasPrefix(t, "<bash-input>"):
-		return []contract.ChatMessage{{ID: id, Role: "user", Text: bounded("! " + tag(t, "bash-input"))}}
+		return []contract.ChatMessage{{ID: id, Role: "user", Text: bounded("! " + tag(t, "bash-input"))}}, true
 	case strings.HasPrefix(t, "<bash-stdout>"), strings.HasPrefix(t, "<bash-stderr>"):
 		output := strings.Join(nonEmpty(tag(t, "bash-stdout"), tag(t, "bash-stderr")), "\n")
 		if output == "" || output == "(Bash completed with no output)" {
-			return nil
+			return nil, true
 		}
 		st := "completed"
 		if strings.HasPrefix(t, "<bash-stderr>") {
 			st = "error"
 		}
-		return []contract.ChatMessage{{ID: id, Role: "tool", Name: "Output", Text: shortLine(output), Status: st, Result: bounded(output)}}
+		return []contract.ChatMessage{{ID: id, Role: "tool", Name: "Output", Text: shortLine(output), Status: st, Result: bounded(output)}}, true
 	case strings.HasPrefix(t, "<local-command-stdout>"):
 		output := tag(t, "local-command-stdout")
 		if output == "" || output == "(no content)" {
-			return nil
+			return nil, true
 		}
-		return []contract.ChatMessage{{ID: id, Role: "tool", Name: "Output", Text: shortLine(output), Status: "completed", Result: bounded(output)}}
+		return []contract.ChatMessage{{ID: id, Role: "tool", Name: "Output", Text: shortLine(output), Status: "completed", Result: bounded(output)}}, true
 	case strings.HasPrefix(t, "<local-command-caveat>"):
-		return nil
+		return nil, true
 	}
-	return nil
+	return nil, false
 }
 
 func nonEmpty(ss ...string) []string {
@@ -210,7 +211,7 @@ func ParseMessages(text, sessionID string) []contract.ChatMessage {
 				}
 				id := fmt.Sprintf("%s:%d", r.uuid, bi)
 				if typ == "user" {
-					if tagged := taggedMessages(text, id); tagged != nil {
+					if tagged, handled := taggedMessages(text, id); handled {
 						messages = append(messages, tagged...)
 						continue
 					}
