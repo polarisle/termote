@@ -153,6 +153,12 @@ async function submitRename() {
   renameOpen.value = false
   if (name) await postAction({ kind: 'rename', sessionId: props.session.id, name })
 }
+
+// 重命名框回车提交；IME 合成中的回车是选字，不提交。
+function renameEnter(e: KeyboardEvent) {
+  if (e.isComposing) return
+  void submitRename()
+}
 </script>
 
 <template>
@@ -231,7 +237,7 @@ async function submitRename() {
 
     <div v-if="renameOpen" class="menu-sheet-mask" @click.self="renameOpen = false">
       <div class="rename-box">
-        <input v-model="renameText" placeholder="Tab 名称" @keydown.enter="submitRename" />
+        <input v-model="renameText" placeholder="Tab 名称" @keydown.enter="renameEnter" />
         <button class="send-btn" @click="submitRename">保存</button>
       </div>
     </div>

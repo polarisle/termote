@@ -177,6 +177,14 @@ function ans(a: QuestionAnswer) {
   if (!q.value) return
   emit('answer', q.value.prompt, a)
 }
+
+// 其他答案框回车提交；IME 合成中的回车是选字，不提交。
+function otherEnter(e: KeyboardEvent) {
+  if (e.isComposing) return
+  e.preventDefault()
+  if (!q.value) return
+  ans({ op: q.value.multiSelect ? 'next' : 'other', text: otherText.value, other: otherText.value })
+}
 </script>
 
 <template>
@@ -318,7 +326,7 @@ function ans(a: QuestionAnswer) {
           <input
             v-model="otherText"
             :placeholder="q.other.text || '输入其他答案…'"
-            @keydown.enter.prevent="ans({ op: q.multiSelect ? 'next' : 'other', text: otherText, other: otherText })"
+            @keydown.enter="otherEnter"
           />
           <button
             v-if="q.multiSelect"

@@ -49,6 +49,9 @@ function submit() {
 }
 
 function onKeydown(e: KeyboardEvent) {
+  // IME 合成中的回车/Tab/方向键是选字操作，不当功能键
+  //（否则选字回车会触发 submit，半截内容被发走）。
+  if (e.isComposing) return
   if (showSuggest.value && matches.value.length) {
     if (e.key === 'ArrowDown') {
       e.preventDefault()
