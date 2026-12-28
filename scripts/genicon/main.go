@@ -1,4 +1,4 @@
-// genicon 生成 termote 的 PWA 图标（web/public/）。
+// genicon 生成 termote 的 favicon（web/public/icon-192.png）。
 // 设计：深色圆角方块 + 蓝色 ">_" 终端提示符。纯标准库逐像素绘制。
 //
 // 用法：go run ./scripts/genicon
@@ -20,13 +20,10 @@ var (
 )
 
 func main() {
-	sizes := []int{192, 512, 180}
+	sizes := []int{192}
 	for _, size := range sizes {
 		img := draw(size)
 		name := fmt.Sprintf("icon-%d.png", size)
-		if size == 180 {
-			name = "apple-touch-icon.png"
-		}
 		f, err := os.Create("web/public/" + name)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
