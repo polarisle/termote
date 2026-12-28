@@ -11,9 +11,9 @@ import (
 	"os/user"
 	"path/filepath"
 	"regexp"
-	"time"
 	"sort"
 	"strings"
+	"time"
 
 	"termote/internal/contract"
 	"termote/internal/itermapi"

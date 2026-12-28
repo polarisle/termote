@@ -12,6 +12,7 @@ dev-web:
 
 typecheck:
 	go vet ./...
+	@bad=$$(gofmt -l .); if [ -n "$$bad" ]; then echo "需要 gofmt 的文件:"; echo "$$bad"; exit 1; fi
 	cd web && npx vue-tsc --noEmit
 
 clean:
