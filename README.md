@@ -2,10 +2,12 @@
 
 # Termote
 
-**把 iTerm2 会话搬到网页上** —— 在局域网内任何设备查看、操作 Mac 上的终端会话，
-尤其适合远程盯 Claude Code 的长任务。
+**随时随地 vibe coding** —— iTerm2 会话搬上网页，局域网任意设备实时查看、
+操作 Mac 终端。
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+中文 | [English](README.en.md)
 
 </div>
 
@@ -13,19 +15,27 @@
 > 打开页面即可完全操作你的终端。请在可信网络中使用，或以
 > `--addr 127.0.0.1:7746` 限为本机访问（详见[安全](#安全)）。
 
-<!-- 截图位：建议放一张手机端会话列表 + 聊天视图 + 权限按钮的拼图 -->
+<!-- 截图位：欢迎补充聊天视图 / 权限按钮等更多截图 -->
+
+<p align="center">
+  <img src="docs/screenshots/sessions.jpg" width="400" alt="手机端 Claude Code 聊天视图：消息流、工具调用、工具条与输入框" title="Termote 手机端聊天视图">
+</p>
 
 ## 功能
 
 - **Claude Code 聊天视图。** 读取 `~/.claude` 的 transcript 渲染成消息流：Markdown、
   代码高亮、工具调用折叠摘要；transcript 文件一变即推送（fsnotify 监听）。
+  状态行显示上下文用量（目录/git 分支/模型）与工作中的时长、token 消耗。
 - **权限菜单变按钮。** 屏幕上的选项菜单变成大按钮，点一下即选中并确认；
   AskUserQuestion 的多步表单（tabs / 多选 / 自由输入）有完整按键状态机。
 - **attention 状态。** 会话列表按窗口分组，状态点标出“需要你”（权限菜单，
   附问题文本）与“完成”（回合结束待查看，打开即清除），可过滤只看待处理。
+- **后台任务面板。** CC 起的后台 shell 与 subagent：运行/完成/出错状态、
+  实时输出，状态行带计数。
 - **rewind。** 双击 esc 呼出历史消息选择器，回到过去重走：
   可选恢复对话和代码，或仅恢复对话。
-- **会话管理。** 新 tab / 关闭 / 重命名（JXA），多 tab 切换。
+- **会话管理。** 新建窗口 / 新建 tab / 关闭整个 tab / 重命名（JXA），
+  多 tab 切换。
 - **composer。** 多行输入、↑/↓ 历史（CC 与 shell 均回写）、清空按钮、
   `/` 建议（个人 + 项目 + 插件的 skills/commands）、附件上传（7 天过期）。
 - **shell 兜底。** 非 Claude 会话也有带颜色的终端视图（逐格样式还原）、
@@ -124,7 +134,7 @@ go test ./...                            # 单测（解析器/状态机/路由�
 核心闭环已可用：两个内置插件（shell + claude-code）、attention 聚合、rewind、
 附件、自定义指令、launchd 自启、单二进制（前端 go:embed 内嵌，Release 免构建
 下载即用）、终端着色与滚动回看。关键解析器与状态机有单测
-（question/mode/workstatus/transcript/attention/路由同步）。
+（question/mode/workstatus/transcript/attention/proto 样式对齐/termstyle/路由同步）。
 
 ## 致谢
 
