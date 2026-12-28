@@ -1,11 +1,66 @@
-# termote
+<div align="center">
 
-把 iTerm2 会话搬到网页上的小服务器（Go + Vue3）。参考 [afkterm](https://github.com/bborn/afkterm)（本地参考实现在 `~/workspace/afkterm`）。
+# Termote
 
-## 架构
+**把 iTerm2 会话搬到网页上** —— 在局域网内任何设备查看、操作 Mac 上的终端会话，
+尤其适合远程盯 Claude Code 的长任务。
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+</div>
+
+> **安全提示**：本项目不做任何鉴权，且默认监听全部网络接口 —— 局域网内任意设备
+> 打开页面即可完全操作你的终端。请在可信网络中使用，或以
+> `--addr 127.0.0.1:7746` 限为本机访问（详见[安全](#安全)）。
+
+<!-- 截图位：建议放一张手机端会话列表 + 聊天视图 + 权限按钮的拼图 -->
+
+## 功能
+
+- **Claude Code 聊天视图。** 读取 `~/.claude` 的 transcript 渲染成消息流：Markdown、
+  代码高亮、工具调用折叠摘要；transcript 文件一变即推送（fsnotify 监听）。
+- **权限菜单变按钮。** 屏幕上的选项菜单变成大按钮，点一下即选中并确认；
+  AskUserQuestion 的多步表单（tabs / 多选 / 自由输入）有完整按键状态机。
+- **attention 状态。** 会话列表按窗口分组，状态点标出“需要你”（权限菜单，
+  附问题文本）与“完成”（回合结束待查看，打开即清除），可过滤只看待处理。
+- **rewind。** 双击 esc 呼出历史消息选择器，回到过去重走：
+  可选恢复对话和代码，或仅恢复对话。
+- **会话管理。** 新 tab / 关闭 / 重命名（JXA），多 tab 切换。
+- **composer。** 多行输入、↑/↓ 历史（CC 与 shell 均回写）、清空按钮、
+  `/` 建议（个人 + 项目 + 插件的 skills/commands）、附件上传（7 天过期）。
+- **shell 兜底。** 非 Claude 会话也有终端文本视图、屏幕目录 linkify
+  （点 ls 输出里的目录名即 cd）、全盘目录浏览面板、常用键。
+- **自定义指令。** 固定面板放常用命令，点击写入命令行（不回车）。
+
+## 快速开始
+
+要求：macOS + [iTerm2](https://iterm2.com)（开启 Python API：
+Settings → General → Magic → Enable Python API）、Go 1.27+、Node.js 20+。
+
+克隆本仓库后：
+
+```sh
+make build          # 构建前端 dist 与 Go 二进制 bin/termote
+./bin/termote       # 监听 :7746，局域网可访问
+```
+
+手机或其他设备打开 `http://<mac 的 IP>:7746` 即可。首次运行 macOS 会弹
+自动化权限确认（osascript 控制 iTerm2），点允许。
+
+开机自启（launchd LaunchAgent，KeepAlive 异常退出自动拉起）：
+
+```sh
+./bin/termote autostart
+./bin/termote start   # 手动加载
+./bin/termote stop    # 手动卸载
+```
+
+运行参数：`--addr`（默认 `:7746`，全部接口）、`--web-dist`（默认 `web/dist`）。
+
+## 工作原理
 
 ```
-浏览器 ──HTTP/WS──► termote (Go, 127.0.0.1:7746)
+浏览器 ──HTTP/WS──► Termote (Go, :7746)
                       ├─► iTerm2 API（unix socket 上的 WebSocket + protobuf，无 Python）
                       ├─► osascript/JXA（api-auth、窗口管理）
                       └─► 会话插件（plugin 包）
@@ -16,52 +71,63 @@
 `internal/itermapi/proto.go` 与 `client.go` 的注释（cookie 单次有效、
 `x-iterm2-library-version` 必须为 "名字 版本" 两段格式等）。
 
-## 插件模型
+### 插件模型
 
 插件 = 对某类终端会话的交互增强（`internal/plugin`）。前端只有两个扩展点：
 
 1. **呈现方式**（`views`：`terminal` / `chat`，可切换）
-2. **工具条**（输入框上方的动作按钮，服务端插件算好可见性，前端纯渲染）
+2. **按钮**（工具条行与输入框行内共用同一 `ToolbarItem` 契约，可带子菜单；
+   服务端插件算好可见性与位置，前端纯渲染）
 
-工具条按钮内嵌 `Action`，与输入框发送共用同一条执行管线。内置两个插件：
+按钮内嵌 `Action`，与输入框发送共用同一条执行管线。检测链按注册顺序匹配，
+第一个 Claim 的插件接管会话。内置两个插件：
 
-- **claude-code**：transcript 聊天视图（`~/.claude` 会话记录 → 消息流 + 工具调用）、
-  权限菜单变按钮、模式切换/停止工具条、上下文用量。检测链：iTerm jobName +
-  批量 ps 兜底（覆盖 caffeinate 等包装器）
-- **shell**（兜底，永远认领）：终端视图、屏幕目录 linkify（点击 ls 输出里的
-  目录名即 cd）、跳转目录浏览面板、常用键
+- **claude-code**：聊天视图、权限按钮、模式切换/停止、上下文用量
+  （目录/git 分支/模型）、rewind、AskUserQuestion 状态机。检测链：
+  iTerm jobName + 批量 ps 兜底（覆盖 caffeinate 等包装器）
+- **shell**（永远兜底）：终端视图、目录 linkify、目录浏览面板、常用键
 
 Claude 输入协议：括号粘贴 + 单独发送的 Enter（同一批到达会被当作粘贴的一部分）；
 选项按钮 = 数字键选中 + 屏幕确认后才补 Enter。
 
-会话列表聚合 attention 状态：🔴 需要你（权限菜单，附问题文本）/ 🟢 完成
-（回合结束待查看，打开即清除），支持"需要处理"过滤。聊天消息支持 Markdown
-渲染。
+## 安全
+
+- **本项目不做鉴权**：默认监听所有接口（`:7746`），局域网内任意设备打开页面即可查看会话、输入命令，无需任何凭据 —— 仅在可信网络使用；如需收紧改 `--addr 127.0.0.1:7746`，跨网络访问建议自行套 Tailscale / WireGuard 等私有网络
+- Termote 能向终端输入命令，等同于远程 shell，请自行权衡
+- 目录浏览与 cd 可访问全盘（本来就等于远程 shell，不做形式化限制）
+- 首次监听时 macOS 防火墙可能弹入站连接确认
+
+## 限制
+
+- 终端视图是文本快照，不是终端仿真器：无颜色，全屏应用（vim/htop）实际只能看
+- 权限菜单与“工作中”状态靠读屏识别，Claude Code 改版界面可能短暂失效
+  （聊天内容来自 transcript，不受影响）
+- 仅支持 macOS + iTerm2
 
 ## 开发
 
 ```sh
-# 后端（需 macOS + iTerm2 开启 Python API：Settings → General → Magic）
-go run ./cmd/termote            # :7746，局域网可访问
-
-# 前端（另一个终端，vite dev 代理到 :7746）
-cd web && npm install && npm run dev
-
-# 构建
-make build   # 前端 dist + Go 二进制 bin/termote
+go run ./cmd/termote                     # 后端 :7746
+cd web && npm install && npm run dev     # 另一终端，vite dev 代理到 :7746
+make typecheck                           # go vet + gofmt 检查 + vue-tsc
+go test ./...                            # 单测（解析器/状态机/路由同步守护）
 ```
-
-首次运行 macOS 会弹自动化权限确认（osascript 控制 iTerm2），点允许即可。
-
-## 安全
-
-- 无鉴权，默认监听所有接口（`:7746`），局域网内任意设备可直接访问 —— 仅在可信网络使用；如需收紧改 `--addr 127.0.0.1:7746`
-- termote 能向终端输入命令，等同于远程 shell，请自行权衡
-- 目录浏览与 cd 可访问全盘（本来就等于远程 shell，不做形式化限制）
-- 首次监听时 macOS 防火墙可能弹入站连接确认
 
 ## 状态
 
-v0.2：shell 插件（终端视图/cd 跳转/输入）+ claude-code 插件（聊天视图/权限按钮/
-工具条）跑通。transcript 文件监听（fsnotify 加速推送）、AskUserQuestion 完整
-状态机、markdown 渲染为待办。
+核心闭环已可用：两个内置插件（shell + claude-code）、attention 聚合、rewind、
+附件、自定义指令、launchd 自启。关键解析器与状态机有单测
+（question/mode/workstatus/attention/路由同步）。
+
+待办：单二进制（go:embed 打包前端）、终端着色与滚动回看、
+per-process CLAUDE_CONFIG_DIR（sysctl KERN_PROCARGS）。
+
+## 致谢
+
+本项目受 [afkterm](https://github.com/bborn/afkterm)（MIT）强烈启发：transcript
+聊天视图、权限菜单变按钮、括号粘贴 + 单独 Enter 的输入协议等核心思路均来自它。
+Termote 为独立实现（Go + Vue3），未复用其代码。
+
+## 许可
+
+[MIT](LICENSE)

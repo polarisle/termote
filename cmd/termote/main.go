@@ -1,4 +1,4 @@
-// termote：把 iTerm2 会话搬到网页上的小服务器。
+// Termote：把 iTerm2 会话搬到网页上的小服务器。
 //
 // 用法：termote [--addr 127.0.0.1:7746] [--web-dist web/dist]
 package main

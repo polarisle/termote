@@ -2,7 +2,7 @@
 //
 // 插件 = 对某一类终端会话的交互增强。它决定两件事（恰好对应前端的两个扩展点）：
 //  1. 呈现方式（views：terminal / chat / …）
-//  2. 工具条（toolbar：输入框上方的动作按钮）
+//  2. 按钮（ToolbarItem：工具条行或输入框行内，placement 区分渲染位置）
 //
 // 检测链按注册顺序匹配，第一个 Claim 的插件接管该会话；shell 永远兜底。
 package plugin
