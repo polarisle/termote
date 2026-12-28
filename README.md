@@ -60,13 +60,18 @@ cd termote_<版本>_darwin_arm64
 手机或其他设备打开 `http://<mac 的 IP>:7746` 即可。首次运行 macOS 会弹
 自动化权限确认（osascript 控制 iTerm2），点允许。
 
+后台启停：
+
+```sh
+./termote start           # 后台启动
+./termote stop            # 停止
+```
+
 开机自启（launchd LaunchAgent，KeepAlive 异常退出自动拉起）：
 
 ```sh
 ./termote autostart on    # 设置开机自启并立即启动
 ./termote autostart off   # 取消开机自启并停止
-./termote start           # 启动（需已设置自启）
-./termote stop            # 停止（仅本次会话，重启后仍会自启）
 ```
 
 运行参数：`--addr`（默认 `:7746`，全部接口）、`--web-dist`（默认用内嵌前端，

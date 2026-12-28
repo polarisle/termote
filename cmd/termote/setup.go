@@ -4,7 +4,11 @@ package main
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
 )
 
 // LaunchAgent 配置模板：RunAtLoad 开机启动，KeepAlive 异常退出自动拉起，
@@ -63,28 +67,76 @@ func autostartOff() error {
 	return nil
 }
 
-// serviceStart 加载 LaunchAgent，本会话立即启动服务；需已 autostart on。
+// serviceStart 启动后台服务：已装自启时走 launchd load（KeepAlive 生效），
+// 未装时直接把二进制拉成 detached 后台进程，不依赖任何安装。
 func serviceStart() error {
-	dst := agentPath()
-	if _, err := os.Stat(dst); err != nil {
-		return fmt.Errorf("未安装开机自启，先执行 termote autostart on")
-	}
-	if agentLoaded() {
+	if agentLoaded() || len(termotePIDs()) > 0 {
 		fmt.Println("已在运行，无需启动")
 		return nil
 	}
-	fmt.Println(run("launchctl", "load", dst))
+	dst := agentPath()
+	if _, err := os.Stat(dst); err == nil {
+		fmt.Println(run("launchctl", "load", dst))
+		return nil
+	}
+	return spawnBackground()
+}
+
+// spawnBackground 把当前二进制脱离终端拉起：独立进程组（终端退出不影响），
+// 输出追加到 ~/.termote/termote.log。
+func spawnBackground() error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	home, _ := os.UserHomeDir()
+	_ = os.MkdirAll(filepath.Join(home, ".termote"), 0o700)
+	logf, err := os.OpenFile(filepath.Join(home, ".termote", "termote.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	defer logf.Close()
+	cmd := exec.Command(exe)
+	cmd.Stdout, cmd.Stderr = logf, logf
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	fmt.Println("已后台启动：", exe, "（日志 ~/.termote/termote.log）")
 	return nil
 }
 
-// serviceStop 卸载当前会话的 LaunchAgent 并停止服务；plist 仍在，重启后照常自启。
+// serviceStop 停止后台服务：launchd 加载的卸载之（plist 仍在，重启后照常自启），
+// 裸后台进程则发 SIGTERM。
 func serviceStop() error {
-	if !agentLoaded() {
+	if agentLoaded() {
+		fmt.Println(run("launchctl", "unload", agentPath()))
+		return nil
+	}
+	pids := termotePIDs()
+	if len(pids) == 0 {
 		fmt.Println("未在运行")
 		return nil
 	}
-	fmt.Println(run("launchctl", "unload", agentPath()))
+	for _, pid := range pids {
+		if err := syscall.Kill(pid, syscall.SIGTERM); err == nil {
+			fmt.Println("已停止进程", pid)
+		}
+	}
 	return nil
+}
+
+// termotePIDs 返回本机所有名为 termote 的进程，排除 stop 命令自身。
+func termotePIDs() []int {
+	out, _ := execOutput("pgrep", "-x", "termote")
+	var pids []int
+	for _, f := range strings.Fields(string(out)) {
+		n, err := strconv.Atoi(f)
+		if err == nil && n != os.Getpid() {
+			pids = append(pids, n)
+		}
+	}
+	return pids
 }
 
 // agentLoaded 判断 LaunchAgent 当前会话是否已加载。

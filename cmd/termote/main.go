@@ -5,8 +5,8 @@
 //	termote [--addr :7746] [--web-dist <dir>]   启动服务器（默认内嵌前端）
 //	termote autostart on                        设置开机自启并立即启动
 //	termote autostart off                       取消开机自启并停止（删除 plist）
-//	termote start                               启动（需已设置自启）
-//	termote stop                                停止（仅本次会话，重启后仍自启）
+//	termote start                               后台启动（未装自启时直接后台运行）
+//	termote stop                                停止
 package main
 
 import (

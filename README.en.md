@@ -71,13 +71,18 @@ Open `http://<your-mac-ip>:7746` on your phone or any other device. On first
 run macOS asks for Automation permission (osascript controlling iTerm2) —
 allow it.
 
+Start and stop in the background:
+
+```sh
+./termote start           # run in the background
+./termote stop            # stop
+```
+
 Autostart (launchd LaunchAgent, KeepAlive relaunches on crash):
 
 ```sh
 ./termote autostart on    # install: autostart at boot and start now
 ./termote autostart off   # remove: stop and uninstall
-./termote start           # start (requires autostart installed)
-./termote stop            # stop (this session only; autostarts again after reboot)
 ```
 
 Options: `--addr` (default `:7746`, all interfaces), `--web-dist` (serve
