@@ -17,3 +17,4 @@ typecheck:
 
 clean:
 	rm -rf web/dist bin
+	mkdir -p web/dist && touch web/dist/.placeholder

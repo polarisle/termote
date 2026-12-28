@@ -13,17 +13,19 @@
 //	PUT  /api/custom-commands 自定义指令全量覆写
 //	POST /api/upload          附件上传（~/.termote/attachments，一周自动清理）
 //	GET  /ws                  live 订阅（subscribe/unsubscribe + view 推送）
-//	GET  /                    静态资源（web/dist），SPA 回退到 index.html
+//	GET  /                    静态资源（内嵌 web/dist，--web-dist 可换磁盘目录），SPA 回退到 index.html
 package server
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -47,11 +49,11 @@ type Server struct {
 	attention *Attention
 	commands  *CustomCommands
 	log       *slog.Logger
-	webDist   string
+	static    fs.FS
 }
 
-func New(api *itermapi.Client, plugins *plugin.Registry, sessions *SessionCache, hub *live.Hub, attention *Attention, commands *CustomCommands, log *slog.Logger, webDist string) *Server {
-	return &Server{api: api, plugins: plugins, sessions: sessions, hub: hub, attention: attention, commands: commands, log: log, webDist: webDist}
+func New(api *itermapi.Client, plugins *plugin.Registry, sessions *SessionCache, hub *live.Hub, attention *Attention, commands *CustomCommands, log *slog.Logger, static fs.FS) *Server {
+	return &Server{api: api, plugins: plugins, sessions: sessions, hub: hub, attention: attention, commands: commands, log: log, static: static}
 }
 
 func (s *Server) Handler() http.Handler {
@@ -563,23 +565,18 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 
 // ── 静态资源 ─────────────────────────────────────────────────────────────────
 
+// handleStatic 伺服静态资源（内嵌 dist 或 --web-dist 指定的目录），未知路径回退 index.html。
 func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {
-	if s.webDist == "" {
+	if s.static == nil {
 		http.NotFound(w, r)
 		return
 	}
-	if _, err := os.Stat(s.webDist); err != nil {
-		http.Error(w, "web dist not built; run `npm run build` in web/ (or use the vite dev server)", http.StatusNotFound)
-		return
-	}
-	name := strings.TrimPrefix(filepath.Clean(r.URL.Path), "/")
+	name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
 	if name == "" || name == "." {
 		name = "index.html"
 	}
-	full := filepath.Join(s.webDist, name)
-	if _, err := os.Stat(full); err != nil {
-		// SPA 回退。
-		full = filepath.Join(s.webDist, "index.html")
+	if _, err := fs.Stat(s.static, name); err != nil {
+		r.URL.Path = "/" // SPA 回退
 	}
-	http.ServeFile(w, r, full)
+	http.FileServerFS(s.static).ServeHTTP(w, r)
 }

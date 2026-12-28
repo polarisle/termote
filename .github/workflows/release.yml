@@ -1,0 +1,55 @@
+# 打 v* tag 时构建 darwin arm64/amd64 双架构并发布 GitHub Release。
+# 产物为内嵌前端的单二进制压缩包 + checksums。
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Build web
+        run: cd web && npm ci && npm run build
+
+      - name: Build binaries
+        run: |
+          for arch in arm64 amd64; do
+            CGO_ENABLED=0 GOOS=darwin GOARCH=$arch \
+              go build -trimpath -ldflags "-s -w" -o "bin/termote-darwin-$arch" ./cmd/termote
+          done
+
+      - name: Package
+        run: |
+          mkdir -p release
+          for arch in arm64 amd64; do
+            dir="termote_${GITHUB_REF_NAME}_darwin_$arch"
+            mkdir "$dir"
+            cp "bin/termote-darwin-$arch" "$dir/termote"
+            cp README.md LICENSE "$dir/"
+            tar -czf "release/$dir.tar.gz" "$dir"
+          done
+          cd release && shasum -a 256 *.tar.gz > checksums.txt
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes \
+            release/*

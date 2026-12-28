@@ -1,17 +1,23 @@
 // Termote：把 iTerm2 会话搬到网页上的小服务器。
 //
-// 用法：termote [--addr 127.0.0.1:7746] [--web-dist web/dist]
+// 用法：
+//
+//	termote [--addr :7746] [--web-dist <dir>]   启动服务器（默认内嵌前端）
+//	termote autostart on                        设置开机自启并立即启动
+//	termote autostart off                       取消开机自启并停止（删除 plist）
+//	termote start                               启动（需已设置自启）
+//	termote stop                                停止（仅本次会话，重启后仍自启）
 package main
 
 import (
 	"context"
 	"flag"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"syscall"
 	"time"
 
@@ -21,29 +27,41 @@ import (
 	"termote/internal/plugin/claude"
 	"termote/internal/plugin/shell"
 	"termote/internal/server"
+	"termote/web"
 )
 
 func main() {
 	addr := flag.String("addr", ":7746", "listen address (default: all interfaces, LAN access)")
-	webDist := flag.String("web-dist", "web/dist", "path to the built web assets")
+	webDist := flag.String("web-dist", "", "serve web assets from this directory instead of the embedded build")
 	flag.Parse()
+	// 子命令：launchd 服务管理，处理完即退出，不进入服务器流程。
 	if len(os.Args) > 1 {
+		handled := true
+		var err error
 		switch os.Args[1] {
 		case "autostart":
-			if err := autostart(); err != nil {
-				fmt.Fprintln(os.Stderr, "autostart failed:", err)
+			on := len(os.Args) > 2 && os.Args[2] == "on"
+			off := len(os.Args) > 2 && os.Args[2] == "off"
+			switch {
+			case on:
+				err = autostartOn()
+			case off:
+				err = autostartOff()
+			default:
+				err = fmt.Errorf("用法：termote autostart on|off")
+			}
+		case "start":
+			err = serviceStart()
+		case "stop":
+			err = serviceStop()
+		default:
+			handled = false
+		}
+		if handled {
+			if err != nil {
+				fmt.Fprintln(os.Stderr, os.Args[1]+" failed:", err)
 				os.Exit(1)
 			}
-			return
-		case "stop":
-			home, _ := os.UserHomeDir()
-			plist := filepath.Join(home, "Library", "LaunchAgents", "dev.termote.plist")
-			fmt.Println(run("launchctl", "unload", plist))
-			return
-		case "start":
-			home, _ := os.UserHomeDir()
-			plist := filepath.Join(home, "Library", "LaunchAgents", "dev.termote.plist")
-			fmt.Println(run("launchctl", "load", plist))
 			return
 		}
 	}
@@ -63,7 +81,11 @@ func main() {
 	attention := server.NewAttention(api, sessions, hub, log)
 	attention.Start(ctx)
 	commands := server.NewCustomCommands()
-	srv := server.New(api, plugins, sessions, hub, attention, commands, log, *webDist)
+	var static fs.FS = web.Dist()
+	if *webDist != "" {
+		static = os.DirFS(*webDist)
+	}
+	srv := server.New(api, plugins, sessions, hub, attention, commands, log, static)
 
 	sessions.Start(ctx)
 

@@ -34,14 +34,16 @@
 
 ## 快速开始
 
-要求：macOS + [iTerm2](https://iterm2.com)（开启 Python API：
-Settings → General → Magic → Enable Python API）、Go 1.27+、Node.js 20+。
+要求：macOS + [iTerm2](https://iterm2.com)，开启 Python API：
+Settings → General → Magic → Enable Python API。
 
-克隆本仓库后：
+从 [Releases](../../releases) 下载对应架构的压缩包（Apple Silicon 选 `arm64`），
+解压即用——前端已内嵌进二进制：
 
 ```sh
-make build          # 构建前端 dist 与 Go 二进制 bin/termote
-./bin/termote       # 监听 :7746，局域网可访问
+tar -xzf termote_<版本>_darwin_arm64.tar.gz
+cd termote_<版本>_darwin_arm64
+./termote           # 监听 :7746，局域网可访问
 ```
 
 手机或其他设备打开 `http://<mac 的 IP>:7746` 即可。首次运行 macOS 会弹
@@ -50,12 +52,14 @@ make build          # 构建前端 dist 与 Go 二进制 bin/termote
 开机自启（launchd LaunchAgent，KeepAlive 异常退出自动拉起）：
 
 ```sh
-./bin/termote autostart
-./bin/termote start   # 手动加载
-./bin/termote stop    # 手动卸载
+./termote autostart on    # 设置开机自启并立即启动
+./termote autostart off   # 取消开机自启并停止
+./termote start           # 启动（需已设置自启）
+./termote stop            # 停止（仅本次会话，重启后仍会自启）
 ```
 
-运行参数：`--addr`（默认 `:7746`，全部接口）、`--web-dist`（默认 `web/dist`）。
+运行参数：`--addr`（默认 `:7746`，全部接口）、`--web-dist`（默认用内嵌前端，
+指定磁盘目录伺服前端产物，前端联调时用）。
 
 ## 工作原理
 
@@ -116,11 +120,11 @@ go test ./...                            # 单测（解析器/状态机/路由�
 ## 状态
 
 核心闭环已可用：两个内置插件（shell + claude-code）、attention 聚合、rewind、
-附件、自定义指令、launchd 自启。关键解析器与状态机有单测
+附件、自定义指令、launchd 自启、单二进制（前端 go:embed 内嵌，Release 免构建
+下载即用）。关键解析器与状态机有单测
 （question/mode/workstatus/attention/路由同步）。
 
-待办：单二进制（go:embed 打包前端）、终端着色与滚动回看、
-per-process CLAUDE_CONFIG_DIR（sysctl KERN_PROCARGS）。
+待办：终端着色与滚动回看、per-process CLAUDE_CONFIG_DIR（sysctl KERN_PROCARGS）。
 
 ## 致谢
 
