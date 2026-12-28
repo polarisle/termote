@@ -1,4 +1,5 @@
-# 打 v* tag 时构建 darwin arm64/amd64 双架构并发布 GitHub Release。
+# 打 v* tag 时交叉编译 darwin arm64/amd64 并发布 GitHub Release。
+# 项目为纯 Go（CGO_ENABLED=0），Linux runner 交叉编译即可，避开 macOS runner 的容量排队。
 # 产物为内嵌前端的单二进制压缩包 + checksums。
 name: release
 
@@ -11,7 +12,7 @@ permissions:
 
 jobs:
   release:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -43,7 +44,7 @@ jobs:
             cp README.md LICENSE "$dir/"
             tar -czf "release/$dir.tar.gz" "$dir"
           done
-          cd release && shasum -a 256 *.tar.gz > checksums.txt
+          cd release && sha256sum *.tar.gz > checksums.txt
 
       - name: Create release
         env:
