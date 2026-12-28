@@ -60,6 +60,10 @@ cd termote_<版本>_darwin_arm64
 手机或其他设备打开 `http://<mac 的 IP>:7746` 即可。首次运行 macOS 会弹
 自动化权限确认（osascript 控制 iTerm2），点允许。
 
+> 下载的二进制首次运行若被 Gatekeeper 拦截（"Apple could not verify
+> termote…"），执行一次 `xattr -d com.apple.quarantine ./termote` 即可；
+> 或在 系统设置 → 隐私与安全性 里点"仍要打开"。
+
 后台启停：
 
 ```sh

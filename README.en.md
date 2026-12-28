@@ -71,6 +71,10 @@ Open `http://<your-mac-ip>:7746` on your phone or any other device. On first
 run macOS asks for Automation permission (osascript controlling iTerm2) —
 allow it.
 
+> If Gatekeeper blocks the downloaded binary on first run ("Apple could not
+> verify termote…"), run `xattr -d com.apple.quarantine ./termote` once —
+> or use System Settings → Privacy & Security → Allow Anyway.
+
 Start and stop in the background:
 
 ```sh
