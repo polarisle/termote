@@ -93,6 +93,15 @@ type ToolbarItem struct {
 	Destructive bool `json:"destructive,omitempty"`
 }
 
+// CustomCommand 是「自定义」面板里的一条用户指令，与会话无关、
+// 全设备共享（存 ~/.termote/commands.json）。点击后写入当前会话的
+// 命令行（不回车，等用户确认）。
+type CustomCommand struct {
+	ID      string `json:"id"`
+	Label   string `json:"label,omitempty"` // 显示名，空时回退到指令内容
+	Command string `json:"command"`
+}
+
 // DirLink 是屏幕文本里可点击跳转的目录。
 type DirLink struct {
 	Text string `json:"text"` // 屏幕上出现的词

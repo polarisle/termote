@@ -1,5 +1,5 @@
 // 服务端 API 客户端：HTTP 接口 + live WebSocket（自动重连）。
-import type { Action, Folder, InputSkill, LiveMessage, SessionList, Upload } from './types'
+import type { Action, CustomCommand, Folder, InputSkill, LiveMessage, SessionList, Upload } from './types'
 
 export async function fetchSessions(): Promise<SessionList> {
   const r = await fetch('/api/sessions')
@@ -44,6 +44,26 @@ export async function fetchTaskOutput(path: string): Promise<string> {
   const r = await fetch(`/api/task-output?path=${encodeURIComponent(path)}`)
   if (!r.ok) return ''
   return (await r.json()).text ?? ''
+}
+
+/** 自定义指令：服务端全量存取（~/.termote/commands.json，全设备共享）。 */
+export async function fetchCustomCommands(): Promise<CustomCommand[]> {
+  const r = await fetch('/api/custom-commands')
+  if (!r.ok) throw new Error(`custom-commands: ${r.status}`)
+  const body = (await r.json()) as { commands?: CustomCommand[] }
+  return body.commands ?? []
+}
+
+export async function saveCustomCommands(commands: CustomCommand[]): Promise<void> {
+  const r = await fetch('/api/custom-commands', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ commands }),
+  })
+  if (!r.ok) {
+    const body = await r.json().catch(() => ({}))
+    throw new Error(body.error || `custom-commands: ${r.status}`)
+  }
 }
 
 /** 行编辑代理：把输入框内容同步到真实命令行执行 Tab/↑/↓，读回结果行。 */

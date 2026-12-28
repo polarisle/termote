@@ -287,19 +287,33 @@ button {
 
 /* ── 工具条（玻璃浮条）──────────────────────────────────────────────────── */
 
+/* 外层：左列可滚动按钮 + 右列固定「自定义」按钮。
+   backdrop-filter 使工具条自成 stacking context；z 压过顶栏（sticky z5），
+   令「自定义」面板向上展开时不被顶栏盖住。 */
 .toolbar {
+  position: relative;
+  z-index: 6;
   display: flex;
+  align-items: stretch;
   gap: 6px;
-  overflow-x: auto;
   padding: 8px 10px;
   border-top: 1px solid var(--border);
   background: linear-gradient(0deg, rgba(24, 31, 42, 0.55), rgba(28, 36, 50, 0.4));
   -webkit-backdrop-filter: blur(20px) saturate(170%);
   backdrop-filter: blur(20px) saturate(170%);
+}
+
+/* 左列：单行横向滚动，不换行。 */
+.toolbar-scroll {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
   scrollbar-width: none;
 }
 
-.toolbar::-webkit-scrollbar {
+.toolbar-scroll::-webkit-scrollbar {
   display: none;
 }
 

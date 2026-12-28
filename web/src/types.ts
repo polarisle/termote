@@ -78,6 +78,13 @@ export interface ToolbarItem {
   destructive?: boolean
 }
 
+// 自定义指令（服务端 ~/.termote/commands.json，全设备共享）。
+export interface CustomCommand {
+  id: string
+  label?: string // 显示名，空时回退到指令内容
+  command: string
+}
+
 export interface DirLink {
   text: string
   path: string

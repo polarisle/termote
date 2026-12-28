@@ -116,7 +116,14 @@ async function remoteLineOp(op: 'tab' | 'up' | 'down') {
 }
 
 // 工具条的 ↑/↓ 按钮也走行编辑代理（带读回），SessionView 调用。
-defineExpose({ remoteLineOp })
+// fillText 是自定义指令回填：真实命令行已同步写入，这里只填输入框供继续编辑。
+function fillText(t: string) {
+  text.value = t
+  showSuggest.value = false
+  nextTick(() => inputEl.value?.focus())
+}
+
+defineExpose({ remoteLineOp, fillText })
 
 // 多行自适应：随内容长高，至多 10 行，超出内部滚动。
 const MAX_LINES = 10

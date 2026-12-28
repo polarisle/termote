@@ -92,6 +92,13 @@ async function onToolbar(item: { id?: string; action?: import('../types').Action
   await postAction({ ...item.action, sessionId: props.session.id })
 }
 
+// 自定义指令：写入真实命令行（不发 Enter），并回填输入框供继续编辑。
+// 发送动作会先清行（^U），先写后发不会叠加。
+async function onCustomCommand(text: string) {
+  await postAction({ kind: 'send', sessionId: props.session.id, text, enter: false })
+  composerRef.value?.fillText(text)
+}
+
 async function send(text: string, files: Upload[]) {
   await postAction({
     kind: 'send',
@@ -247,7 +254,12 @@ async function submitRename() {
     <div v-else class="sparse">该插件未提供此视图</div>
 
     <template v-if="view">
-      <Toolbar :items="barItems" @run="onToolbar" @open="(hook) => hook === 'dir-browser' && (browserOpen = true)" />
+      <Toolbar
+        :items="barItems"
+        @run="onToolbar"
+        @open="(hook) => hook === 'dir-browser' && (browserOpen = true)"
+        @custom="onCustomCommand"
+      />
     </template>
     <Composer
       ref="composerRef"

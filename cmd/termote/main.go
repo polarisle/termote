@@ -5,13 +5,13 @@ package main
 
 import (
 	"context"
-	"fmt"
-	"path/filepath"
 	"flag"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -62,7 +62,8 @@ func main() {
 	hub := live.NewHub(api, plugins, sessions, log)
 	attention := server.NewAttention(api, sessions, hub, log)
 	attention.Start(ctx)
-	srv := server.New(api, plugins, sessions, hub, attention, log, *webDist)
+	commands := server.NewCustomCommands()
+	srv := server.New(api, plugins, sessions, hub, attention, commands, log, *webDist)
 
 	sessions.Start(ctx)
 

@@ -1,12 +1,19 @@
 // Package server 提供 HTTP/WS 接口与静态资源服务。
 // 路由：
 //
-//	GET  /api/sessions   会话列表（缓存快照）
-//	GET  /api/view       一次性读取某会话视图（调试用）
-//	GET  /api/fs         目录浏览（限家目录与 /tmp）
-//	POST /api/action     动作执行（工具条按钮 / 输入框发送）
-//	GET  /ws             live 订阅（subscribe/unsubscribe + view 推送）
-//	GET  /               静态资源（web/dist），SPA 回退到 index.html
+//	GET  /api/sessions        会话列表（缓存快照）
+//	GET  /api/view            一次性读取某会话视图（调试用）
+//	GET  /api/fs              目录浏览（任意绝对路径）
+//	POST /api/action          动作执行（工具条按钮 / 输入框发送）
+//	POST /api/line-op         行编辑代理（Tab 补全 / ↑↓ 历史）
+//	GET  /api/input-options   "/" 输入建议（按会话 cwd）
+//	GET  /api/git-branch      会话 cwd 的 git 分支
+//	GET  /api/task-output     后台任务输出（限 claude 任务目录，末尾 32KB）
+//	GET  /api/custom-commands 自定义指令列表（全设备共享）
+//	PUT  /api/custom-commands 自定义指令全量覆写
+//	POST /api/upload          附件上传（~/.termote/attachments，一周自动清理）
+//	GET  /ws                  live 订阅（subscribe/unsubscribe + view 推送）
+//	GET  /                    静态资源（web/dist），SPA 回退到 index.html
 package server
 
 import (
@@ -38,12 +45,13 @@ type Server struct {
 	sessions  *SessionCache
 	hub       *live.Hub
 	attention *Attention
+	commands  *CustomCommands
 	log       *slog.Logger
 	webDist   string
 }
 
-func New(api *itermapi.Client, plugins *plugin.Registry, sessions *SessionCache, hub *live.Hub, attention *Attention, log *slog.Logger, webDist string) *Server {
-	return &Server{api: api, plugins: plugins, sessions: sessions, hub: hub, attention: attention, log: log, webDist: webDist}
+func New(api *itermapi.Client, plugins *plugin.Registry, sessions *SessionCache, hub *live.Hub, attention *Attention, commands *CustomCommands, log *slog.Logger, webDist string) *Server {
+	return &Server{api: api, plugins: plugins, sessions: sessions, hub: hub, attention: attention, commands: commands, log: log, webDist: webDist}
 }
 
 func (s *Server) Handler() http.Handler {
@@ -56,6 +64,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/input-options", s.handleInputOptions)
 	mux.HandleFunc("GET /api/git-branch", s.handleGitBranch)
 	mux.HandleFunc("GET /api/task-output", s.handleTaskOutput)
+	mux.HandleFunc("GET /api/custom-commands", s.handleCustomCommandsGet)
+	mux.HandleFunc("PUT /api/custom-commands", s.handleCustomCommandsPut)
 	mux.HandleFunc("POST /api/upload", s.handleUpload)
 	mux.HandleFunc("GET /ws", s.handleWS)
 	mux.HandleFunc("/", s.handleStatic)
@@ -264,6 +274,36 @@ func summarizeAgentJSONL(text string) string {
 		b.WriteString("\n")
 	}
 	return b.String()
+}
+
+// ── 自定义指令（「自定义」按钮的面板数据，全设备共享）────────────────────────
+
+func (s *Server) handleCustomCommandsGet(w http.ResponseWriter, r *http.Request) {
+	cmds, err := s.commands.Load()
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"commands": cmds})
+}
+
+func (s *Server) handleCustomCommandsPut(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Commands []contract.CustomCommand `json:"commands"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeErr(w, http.StatusBadRequest, errors.New("bad request"))
+		return
+	}
+	// Save 原地规范化（去空白），把规范化后的结果回给前端。
+	if err := s.commands.Save(req.Commands); err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	if req.Commands == nil {
+		req.Commands = []contract.CustomCommand{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"commands": req.Commands})
 }
 
 // ── 行编辑代理（shell 会话的 Tab 补全 / 历史）───────────────────────────────
