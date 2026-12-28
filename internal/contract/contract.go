@@ -34,7 +34,7 @@ type SessionList struct {
 // Action 是前端发回服务端的操作。工具条按钮内嵌一个 Action，
 // 与输入框发送共用同一条执行管线。
 type Action struct {
-	Kind      string `json:"kind"` // send | key | cd | focus | question | new-window | new-tab | split | close | close-tab | rename | paste
+	Kind      string `json:"kind"` // send | key | cd | focus | question | new-window | new-tab | close-tab | rename | paste
 	SessionID string `json:"sessionId,omitempty"`
 	Text      string `json:"text,omitempty"`
 	Key       string `json:"key,omitempty"`

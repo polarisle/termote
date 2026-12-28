@@ -46,7 +46,6 @@ export interface Action {
     | 'focus'
     | 'new-window'
     | 'new-tab'
-    | 'close'
     | 'close-tab'
     | 'rename'
     | 'claude-option'

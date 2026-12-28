@@ -51,15 +51,6 @@ function run() {
   switch (input.method) {
     case 'new-tab':
       return JSON.stringify({sessionId: found.w.createTabWithDefaultProfile().currentSession().id()});
-    case 'split': {
-      var split = input.direction === 'vertical'
-        ? found.s.splitVerticallyWithDefaultProfile()
-        : found.s.splitHorizontallyWithDefaultProfile();
-      return JSON.stringify({sessionId: split.id()});
-    }
-    case 'close':
-      found.s.close();
-      return JSON.stringify({sessionId: null});
     case 'close-tab':
       found.t.close();
       return JSON.stringify({sessionId: null});
@@ -80,7 +71,7 @@ type actionResult struct {
 	SessionID *string `json:"sessionId"`
 }
 
-// Run 执行一个 JXA 方法（api-auth / new-window / close）。输入经 stdin 传入。
+// Run 执行一个 JXA 方法（api-auth / new-window / new-tab / close-tab / rename）。输入经 stdin 传入。
 func Run(ctx context.Context, input any) (json.RawMessage, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -126,12 +117,6 @@ func NewWindow(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("unexpected osascript output: %s", string(out))
 	}
 	return *r.SessionID, nil
-}
-
-// CloseSession 关闭指定会话所在的 session（不动整个 tab）。
-func CloseSession(ctx context.Context, sessionID string) error {
-	_, err := Run(ctx, map[string]string{"method": "close", "sessionId": sessionID})
-	return err
 }
 
 // NewTab 在会话所在窗口开一个新 tab。

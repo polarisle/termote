@@ -416,14 +416,8 @@ func (s *Server) handleAction(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, http.StatusOK, map[string]string{"sessionId": id})
 		return
-	case "new-tab", "split":
+	case "new-tab":
 		input := map[string]string{"method": a.Kind, "sessionId": a.SessionID}
-		if a.Kind == "split" {
-			input["direction"] = a.Path // 复用字段：vertical | horizontal
-			if input["direction"] == "" {
-				input["direction"] = "vertical"
-			}
-		}
 		id, err := jxa.RunSessionAction(ctx, input)
 		if err != nil {
 			writeErr(w, http.StatusInternalServerError, err)
@@ -431,11 +425,6 @@ func (s *Server) handleAction(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, http.StatusOK, map[string]string{"sessionId": id})
 		return
-	case "close":
-		if err := jxa.CloseSession(ctx, a.SessionID); err != nil {
-			writeErr(w, http.StatusInternalServerError, err)
-			return
-		}
 	case "close-tab":
 		if err := jxa.CloseTab(ctx, a.SessionID); err != nil {
 			writeErr(w, http.StatusInternalServerError, err)
