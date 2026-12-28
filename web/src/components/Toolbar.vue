@@ -21,6 +21,12 @@ function tap(item: ToolbarItem) {
         <svg v-else-if="item.icon === 'down'" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
           <path d="M12 5v14M5 12.5l7 7 7-7" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
+        <svg v-else-if="item.icon === 'left'" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+          <path d="M19 12H5M8.5 5.5L5 12l3.5 6.5" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <svg v-else-if="item.icon === 'right'" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+          <path d="M5 12h14M15.5 5.5L19 12l-3.5 6.5" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
         <template v-else>{{ item.label }}</template>
       </button>
     </div>

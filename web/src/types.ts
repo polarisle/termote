@@ -52,6 +52,7 @@ export interface Action {
     | 'claude-option'
     | 'question'
     | 'rewind-to'
+    | 'paste'
   sessionId?: string
   text?: string
   key?: string
@@ -123,6 +124,12 @@ export interface ContextUse {
   limit: number
 }
 
+// CC 工作中 spinner 行括号里的时长与 token 消耗。
+export interface WorkStatus {
+  duration?: string // "3m 3s"
+  tokens?: string // "↓ 12.6k tokens"
+}
+
 export interface QuestionTab {
   label: string
   answered: boolean
@@ -192,6 +199,7 @@ export interface ChatView {
   source: 'transcript' | 'screen'
   messages: ChatMessage[]
   working: boolean
+  work?: WorkStatus
   mode?: string
   prompt?: ChatPrompt
   question?: Question

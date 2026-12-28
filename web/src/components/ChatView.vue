@@ -187,6 +187,8 @@ function ans(a: QuestionAnswer) {
       <span v-else-if="view.prompt || view.question" class="status-text need">等待你的确认</span>
       <span v-else-if="view.menu" class="status-text need">屏幕上有菜单</span>
       <span v-else class="status-text">空闲</span>
+      <span v-if="view.work?.duration" class="status-work">{{ view.work.duration }}</span>
+      <span v-if="view.work?.tokens" class="status-work">{{ view.work.tokens }}</span>
       <button
         v-if="view.shells"
         class="status-task"
@@ -382,6 +384,13 @@ function ans(a: QuestionAnswer) {
 
 .status-text.need {
   color: #e8b34b;
+}
+
+/* 工作中状态行的时长 / token 消耗（等宽小字） */
+.status-work {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 11.5px;
+  color: var(--text-dim);
 }
 
 /* 状态行右侧组：任务 → 上下文 → ⋯ */

@@ -34,7 +34,7 @@ type SessionList struct {
 // Action 是前端发回服务端的操作。工具条按钮内嵌一个 Action，
 // 与输入框发送共用同一条执行管线。
 type Action struct {
-	Kind      string `json:"kind"` // send | key | cd | focus | question | new-window | new-tab | split | close | close-tab | rename
+	Kind      string `json:"kind"` // send | key | cd | focus | question | new-window | new-tab | split | close | close-tab | rename | paste
 	SessionID string `json:"sessionId,omitempty"`
 	Text      string `json:"text,omitempty"`
 	Key       string `json:"key,omitempty"`
@@ -151,13 +151,23 @@ type BackgroundTask struct {
 	OutputPath string `json:"outputPath,omitempty"`
 }
 
+// WorkStatus 是 CC 工作中 spinner 行括号里的可显示数据：
+//
+//	● Unfurling… (3m 3s · ↓ 12.6k tokens · deep in thought)
+type WorkStatus struct {
+	Duration string `json:"duration,omitempty"` // 时长段，如 "3m 3s"
+	Tokens   string `json:"tokens,omitempty"`   // token 消耗段，如 "↓ 12.6k tokens"
+}
+
 // ChatView 是 kind=chat 的视图数据。
 type ChatView struct {
 	Source   string        `json:"source"` // transcript | screen
 	Messages []ChatMessage `json:"messages"`
 	Working  bool          `json:"working"`
-	Mode     string        `json:"mode,omitempty"`
-	Prompt   *ChatPrompt   `json:"prompt,omitempty"`
+	// Work 是工作中状态行的时长与 token 消耗。
+	Work   *WorkStatus `json:"work,omitempty"`
+	Mode   string      `json:"mode,omitempty"`
+	Prompt *ChatPrompt `json:"prompt,omitempty"`
 	// Question 是 AskUserQuestion 对话框（比 Prompt 完整：tabs/多选/自由输入）。
 	Question *Question `json:"question,omitempty"`
 	// Menu 表示屏幕上有方向键菜单（未能解析为按钮）。

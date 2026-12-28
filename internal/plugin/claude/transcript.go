@@ -617,6 +617,43 @@ func Working(text string) bool {
 	return false
 }
 
+var (
+	spinnerParenRe = regexp.MustCompile(`^\s*[^\s\w]\s+.*…\s*\(([^)]*)\)`)
+	workDurSegRe   = regexp.MustCompile(`^(?:\d+h\s+)?(?:\d+m\s+)?\d+s$`)
+)
+
+// WorkStatus 从工作中 spinner 行的括号内容里取时长与 token 消耗：
+//
+//	● Unfurling… (3m 3s · ↓ 12.6k tokens · deep in thought)
+//
+// 段以 "·" 分隔；两段都取不到时返回 nil。
+func WorkStatus(text string) *contract.WorkStatus {
+	lines := strings.Split(text, "\n")
+	if len(lines) > 20 {
+		lines = lines[len(lines)-20:]
+	}
+	var st contract.WorkStatus
+	for _, l := range lines {
+		m := spinnerParenRe.FindStringSubmatch(l)
+		if m == nil {
+			continue
+		}
+		for _, seg := range strings.Split(m[1], "·") {
+			seg = strings.TrimSpace(seg)
+			if st.Duration == "" && workDurSegRe.MatchString(seg) {
+				st.Duration = seg
+			}
+			if st.Tokens == "" && strings.HasSuffix(seg, "tokens") {
+				st.Tokens = seg
+			}
+		}
+	}
+	if st.Duration == "" && st.Tokens == "" {
+		return nil
+	}
+	return &st
+}
+
 // Mode 读取 Claude 输入框上方的模式（plan mode / accept edits…）。
 // 输入区不在屏幕上（如菜单打开）时返回空。
 func Mode(text string) string {

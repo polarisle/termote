@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"os/user"
 	"path/filepath"
 	"regexp"
@@ -21,10 +22,11 @@ import (
 )
 
 const (
-	screenLines  = 600   // 屏幕加滚动回看取多少行
-	maxText      = 64000 // 屏幕文本上限，与 afkterm 一致
-	maxDirLinks  = 60    // linkify 上限
-	linkScanLine = 200   // 只扫描屏幕末尾若干行
+	screenLines  = 600       // 屏幕加滚动回看取多少行
+	maxText      = 64000     // 屏幕文本上限，与 afkterm 一致
+	maxDirLinks  = 60        // linkify 上限
+	linkScanLine = 200       // 只扫描屏幕末尾若干行
+	maxPasteText = 64 * 1024 // 粘贴内容上限
 )
 
 // keySeqs 与 afkterm 的键映射一致。
@@ -40,6 +42,8 @@ var keySeqs = map[string]string{
 	"down":      "\x1b[B",
 	"right":     "\x1b[C",
 	"left":      "\x1b[D",
+	"space":     " ",
+	"backspace": "\x7f",
 	"1":         "1", "2": "2", "3": "3", "4": "4", "5": "5",
 	"6": "6", "7": "7", "8": "8", "9": "9",
 }
@@ -109,7 +113,13 @@ func (p *Plugin) toolbar(s *plugin.SessionInfo) []contract.ToolbarItem {
 		key("ctrl-c", "^C", "ctrl-c"),
 		arrow("up", "up"),
 		arrow("down", "down"),
+		arrow("left", "left"),
+		arrow("right", "right"),
 		key("enter", "⏎", "enter"),
+		key("tab", "tab", "tab"),
+		key("space", "space", "space"),
+		key("backspace", "⌫", "backspace"),
+		{ID: "paste", Label: "粘贴", Action: &contract.Action{Kind: "paste", SessionID: s.ID}},
 	}
 }
 
@@ -135,6 +145,20 @@ func (p *Plugin) Exec(ctx context.Context, s *plugin.SessionInfo, a contract.Act
 			return err
 		}
 		return p.API.SendText(ctx, s.ID, "cd "+shellQuote(path)+"\r")
+	case "paste":
+		out, err := exec.CommandContext(ctx, "/usr/bin/pbpaste", "-Prefer", "txt").Output()
+		if err != nil {
+			return err
+		}
+		text := strings.TrimRight(string(out), "\n")
+		if text == "" {
+			return fmt.Errorf("剪贴板是空的")
+		}
+		if len(text) > maxPasteText {
+			return fmt.Errorf("剪贴板内容超过 %d KB", maxPasteText/1024)
+		}
+		// 括号粘贴：字面插入到光标处，多行/特殊字符不会被 shell 即时执行。
+		return p.API.SendText(ctx, s.ID, "\x1b[200~"+text+"\x1b[201~")
 	default:
 		return fmt.Errorf("shell plugin: unsupported action %q", a.Kind)
 	}

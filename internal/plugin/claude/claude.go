@@ -237,6 +237,9 @@ func (p *Plugin) View(ctx context.Context, s *plugin.SessionInfo) (*contract.Liv
 		Messages: []contract.ChatMessage{},
 		Notice:   "未找到该会话的 Claude 记录，仅显示终端状态。",
 	}
+	if working {
+		chat.Work = WorkStatus(screen)
+	}
 
 	if proc, err := ForegroundClaude(ctx, s.TTY); err == nil && proc != nil {
 		if path, sessionID, ok := Locate(proc); ok {
