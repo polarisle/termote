@@ -283,6 +283,10 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
 
 <style scoped>
 .composer-wrap {
+  /* backdrop-filter 使 composer 自成 stacking context；z 压过工具条（z6），
+     令 CC/shell 菜单（向上展开）不被工具条盖住；仍低于会话菜单（z15）与弹窗（z20）。 */
+  position: relative;
+  z-index: 7;
   border-top: 1px solid var(--border);
   background: linear-gradient(0deg, rgba(24, 31, 42, 0.55), rgba(28, 36, 50, 0.4));
   -webkit-backdrop-filter: blur(20px) saturate(170%);
