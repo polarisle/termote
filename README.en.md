@@ -2,8 +2,8 @@
 
 # Termote
 
-**Vibe coding from anywhere** — your iTerm2 sessions in the browser: watch
-and drive your Mac's terminal in real time from any device on the LAN.
+**Vibe code from anywhere** — open your Mac's iTerm2 sessions in a browser.
+You can watch and control them live from any device on your local network.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
