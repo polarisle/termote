@@ -151,13 +151,14 @@ const (
 	fieldNotifIncoming = 1000 // ServerOriginatedMessage.notification
 )
 
-func encodeGetBuffer(session string, trailingLines int, screenOnly bool) []byte {
+func encodeGetBuffer(session string, trailingLines int, screenOnly, includeStyles bool) []byte {
 	var lr encoder
 	lr.boolf(1, screenOnly)
 	lr.intf(2, int64(trailingLines))
 	var req encoder
 	req.strf(1, session)
 	req.msgf(2, lr.b)
+	req.boolf(3, includeStyles) // GetBufferRequest.include_styles
 	return req.b
 }
 
@@ -215,35 +216,78 @@ const softEOL = 2
 type bufferLine struct {
 	text         string
 	continuation int32
+	styles       []CellStyle
+	cpp          []cppSpec // 每格码点数（宽字符一格多码点）
 }
 
-func parseGetBuffer(sub []byte) (status int32, lines []bufferLine, err error) {
+// cppSpec 是 CodePointsPerCell：连续 repeats 个单元格各含 num 个码点。
+type cppSpec struct {
+	num     int32
+	repeats int32
+}
+
+// RGBColor 是一个 RGB 颜色（CellStyle 的 fgRgb/bgRgb）。
+type RGBColor struct{ R, G, B uint32 }
+
+// CellStyle 是一段单元格的样式。字段号对应 iTerm api.proto 的 CellStyle；
+// Repeats 是该样式覆盖的连续单元格数（缺省 1），标准色 0 视为未设置。
+type CellStyle struct {
+	FgStd, BgStd uint32
+	FgRGB, BgRGB *RGBColor
+	Bold         bool
+	Faint        bool
+	Italic       bool
+	Underline    bool
+	Strike       bool
+	Inverse      bool
+	Repeats      uint32
+}
+
+// StyledRun 是一行里样式相同的一段文本。
+type StyledRun struct {
+	Text  string
+	Style CellStyle
+}
+
+// StyledLine 是带样式分段的一行；Soft 为真表示软换行。
+type StyledLine struct {
+	Runs []StyledRun
+	Soft bool
+}
+
+func parseGetBuffer(sub []byte) (status int32, lines []bufferLine, numAbove int64, err error) {
 	d := newDecoder(sub)
 	for d.more() {
 		f, w, e := d.next()
 		if e != nil {
-			return 0, nil, e
+			return 0, nil, 0, e
 		}
 		switch {
 		case f == 1 && w == 0:
 			v, e := d.varint()
 			if e != nil {
-				return 0, nil, e
+				return 0, nil, 0, e
 			}
 			status = int32(v)
 		case f == 3 && w == 2:
 			lb, e := d.bytes()
 			if e != nil {
-				return 0, nil, e
+				return 0, nil, 0, e
 			}
 			lines = append(lines, parseBufferLine(lb))
+		case f == 5 && w == 0: // num_lines_above_screen
+			v, e := d.varint()
+			if e != nil {
+				return 0, nil, 0, e
+			}
+			numAbove = int64(v)
 		default:
 			if e := d.skip(w); e != nil {
-				return 0, nil, e
+				return 0, nil, 0, e
 			}
 		}
 	}
-	return status, lines, nil
+	return status, lines, numAbove, nil
 }
 
 func parseBufferLine(sub []byte) (l bufferLine) {
@@ -256,15 +300,178 @@ func parseBufferLine(sub []byte) (l bufferLine) {
 		switch {
 		case f == 1 && w == 2:
 			l.text, _ = d.str()
+		case f == 2 && w == 2: // repeated code_points_per_cell
+			if cb, err := d.bytes(); err == nil {
+				l.cpp = append(l.cpp, parseCpp(cb))
+			}
 		case f == 3 && w == 0:
 			if v, err := d.varint(); err == nil {
 				l.continuation = int32(v)
+			}
+		case f == 4 && w == 2: // repeated style（CellStyle）
+			if sb, err := d.bytes(); err == nil {
+				l.styles = append(l.styles, parseCellStyle(sb))
 			}
 		default:
 			_ = d.skip(w)
 		}
 	}
 	return l
+}
+
+func parseCpp(sub []byte) (s cppSpec) {
+	d := newDecoder(sub)
+	for d.more() {
+		f, w, err := d.next()
+		if err != nil {
+			return s
+		}
+		switch {
+		case f == 1 && w == 0:
+			if v, err := d.varint(); err == nil {
+				s.num = int32(v)
+			}
+		case f == 2 && w == 0:
+			if v, err := d.varint(); err == nil {
+				s.repeats = int32(v)
+			}
+		default:
+			_ = d.skip(w)
+		}
+	}
+	return s
+}
+
+func parseCellStyle(sub []byte) (s CellStyle) {
+	d := newDecoder(sub)
+	for d.more() {
+		f, w, err := d.next()
+		if err != nil {
+			return s
+		}
+		switch {
+		case f == 1 && w == 0:
+			if v, err := d.varint(); err == nil {
+				s.FgStd = uint32(v)
+			}
+		case f == 3 && w == 2:
+			if b, err := d.bytes(); err == nil {
+				s.FgRGB = ptr(parseRGB(b))
+			}
+		case f == 5 && w == 0:
+			if v, err := d.varint(); err == nil {
+				s.BgStd = uint32(v)
+			}
+		case f == 7 && w == 2:
+			if b, err := d.bytes(); err == nil {
+				s.BgRGB = ptr(parseRGB(b))
+			}
+		case f == 9 && w == 0:
+			if v, err := d.varint(); err == nil {
+				s.Bold = v != 0
+			}
+		case f == 10 && w == 0:
+			if v, err := d.varint(); err == nil {
+				s.Faint = v != 0
+			}
+		case f == 11 && w == 0:
+			if v, err := d.varint(); err == nil {
+				s.Italic = v != 0
+			}
+		case f == 13 && w == 0:
+			if v, err := d.varint(); err == nil {
+				s.Underline = v != 0
+			}
+		case f == 14 && w == 0:
+			if v, err := d.varint(); err == nil {
+				s.Strike = v != 0
+			}
+		case f == 16 && w == 0:
+			if v, err := d.varint(); err == nil {
+				s.Inverse = v != 0
+			}
+		case f == 22 && w == 0:
+			if v, err := d.varint(); err == nil {
+				s.Repeats = uint32(v)
+			}
+		default:
+			_ = d.skip(w)
+		}
+	}
+	return s
+}
+
+func parseRGB(sub []byte) (c RGBColor) {
+	d := newDecoder(sub)
+	for d.more() {
+		f, w, err := d.next()
+		if err != nil {
+			return c
+		}
+		if w != 0 {
+			_ = d.skip(w)
+			continue
+		}
+		v, err := d.varint()
+		if err != nil {
+			return c
+		}
+		switch f {
+		case 1:
+			c.R = uint32(v)
+		case 2:
+			c.G = uint32(v)
+		case 3:
+			c.B = uint32(v)
+		}
+	}
+	return c
+}
+
+// BuildRuns 把一行的文本、每格码点数与逐格样式对齐成连续分段。
+// 样式流覆盖不完的剩余文本归入无样式段；两者数量不匹配时按文本长度截断。
+func BuildRuns(text string, cpp []cppSpec, styles []CellStyle) []StyledRun {
+	runes := []rune(text)
+	var perCell []int32
+	for _, s := range cpp {
+		r := s.repeats
+		if r <= 0 {
+			r = 1
+		}
+		for i := int32(0); i < r; i++ {
+			perCell = append(perCell, s.num)
+		}
+	}
+	pos, cell := 0, 0
+	var runs []StyledRun
+	appendRun := func(from int, st CellStyle) {
+		if pos > from {
+			runs = append(runs, StyledRun{Text: string(runes[from:pos]), Style: st})
+		}
+	}
+	for _, st := range styles {
+		n := int(st.Repeats)
+		if n <= 0 {
+			n = 1
+		}
+		from := pos
+		for i := 0; i < n && pos < len(runes); i++ {
+			c := 1
+			if cell < len(perCell) && perCell[cell] > 0 {
+				c = int(perCell[cell])
+			}
+			pos += c
+			cell++
+			if pos > len(runes) {
+				pos = len(runes)
+			}
+		}
+		appendRun(from, st)
+	}
+	if pos < len(runes) {
+		runs = append(runs, StyledRun{Text: string(runes[pos:])})
+	}
+	return runs
 }
 
 // SessionSummary / Tab / Window 对应 ListSessionsResponse 的树。

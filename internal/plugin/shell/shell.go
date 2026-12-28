@@ -19,6 +19,7 @@ import (
 	"termote/internal/contract"
 	"termote/internal/itermapi"
 	"termote/internal/plugin"
+	"termote/internal/termstyle"
 )
 
 const (
@@ -66,10 +67,12 @@ func (p *Plugin) ID() string { return "shell" }
 func (p *Plugin) Claim(*plugin.SessionInfo) bool { return true }
 
 func (p *Plugin) View(ctx context.Context, s *plugin.SessionInfo) (*contract.LiveViewData, error) {
-	text, err := p.API.Screen(ctx, s.ID, screenLines)
+	styled, numAbove, err := p.API.StyledScreen(ctx, s.ID, screenLines)
 	if err != nil {
 		return nil, err
 	}
+	lines := termstyle.Render(styled)
+	text := termstyle.Text(lines)
 	truncated := false
 	if len(text) > maxText {
 		text = text[len(text)-maxText:]
@@ -83,6 +86,8 @@ func (p *Plugin) View(ctx context.Context, s *plugin.SessionInfo) (*contract.Liv
 			Text:      text,
 			Truncated: truncated,
 			Links:     dirLinks(text, s.CWD),
+			Lines:     lines,
+			NumAbove:  numAbove,
 		},
 		Toolbar: p.toolbar(s),
 	}
@@ -103,10 +108,11 @@ func (p *Plugin) toolbar(s *plugin.SessionInfo) []contract.ToolbarItem {
 		}
 	}
 	return []contract.ToolbarItem{
-		// composer 行内按钮：常用操作（菜单形式，跳转目录是其中一项）。
+		// composer 行内按钮：常用操作（菜单形式，跳转目录/回看是其中两项）。
 		{ID: "shell", Label: "shell", Placement: "composer",
 			Menu: []contract.ToolbarItem{
 				{ID: "cd", Label: "cd", Detail: "跳转到指定目录", Opens: "dir-browser"},
+				{ID: "scrollback", Label: "回看", Detail: "滚动缓冲浏览器（带颜色）", Opens: "scrollback"},
 			},
 		},
 		key("esc", "esc", "escape"),

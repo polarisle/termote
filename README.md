@@ -28,8 +28,9 @@
 - **会话管理。** 新 tab / 关闭 / 重命名（JXA），多 tab 切换。
 - **composer。** 多行输入、↑/↓ 历史（CC 与 shell 均回写）、清空按钮、
   `/` 建议（个人 + 项目 + 插件的 skills/commands）、附件上传（7 天过期）。
-- **shell 兜底。** 非 Claude 会话也有终端文本视图、屏幕目录 linkify
-  （点 ls 输出里的目录名即 cd）、全盘目录浏览面板、常用键。
+- **shell 兜底。** 非 Claude 会话也有带颜色的终端视图（逐格样式还原）、
+  屏幕目录 linkify（点 ls 输出里的目录名即 cd）、全盘目录浏览面板、
+  滚动回看面板（分页加载更早的缓冲）、常用键。
 - **自定义指令。** 固定面板放常用命令，点击写入命令行（不回车）。
 
 ## 快速开始
@@ -103,7 +104,8 @@ Claude 输入协议：括号粘贴 + 单独发送的 Enter（同一批到达会�
 
 ## 限制
 
-- 终端视图是文本快照，不是终端仿真器：无颜色，全屏应用（vim/htop）实际只能看
+- 终端视图是带颜色的文本快照，不是终端仿真器：全屏应用（vim/htop）的
+  交互体验有限
 - 权限菜单与“工作中”状态靠读屏识别，Claude Code 改版界面可能短暂失效
   （聊天内容来自 transcript，不受影响）
 - 仅支持 macOS + iTerm2
@@ -121,10 +123,8 @@ go test ./...                            # 单测（解析器/状态机/路由�
 
 核心闭环已可用：两个内置插件（shell + claude-code）、attention 聚合、rewind、
 附件、自定义指令、launchd 自启、单二进制（前端 go:embed 内嵌，Release 免构建
-下载即用）。关键解析器与状态机有单测
-（question/mode/workstatus/attention/路由同步）。
-
-待办：终端着色与滚动回看、per-process CLAUDE_CONFIG_DIR（sysctl KERN_PROCARGS）。
+下载即用）、终端着色与滚动回看。关键解析器与状态机有单测
+（question/mode/workstatus/transcript/attention/路由同步）。
 
 ## 致谢
 

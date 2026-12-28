@@ -1,5 +1,5 @@
 // 服务端 API 客户端：HTTP 接口 + live WebSocket（自动重连）。
-import type { Action, CustomCommand, Folder, InputSkill, LiveMessage, SessionList, Upload } from './types'
+import type { Action, CustomCommand, Folder, InputSkill, LiveMessage, ScrollbackData, SessionList, Upload } from './types'
 
 export async function fetchSessions(): Promise<SessionList> {
   const r = await fetch('/api/sessions')
@@ -24,6 +24,16 @@ export async function fetchFolder(path: string): Promise<Folder> {
   if (!r.ok) {
     const body = await r.json().catch(() => ({}))
     throw new Error(body.error || `fs: ${r.status}`)
+  }
+  return r.json()
+}
+
+/** 滚动回看：带样式行的只读快照（分页由 lines 递增实现）。 */
+export async function fetchBuffer(sessionId: string, lines: number): Promise<ScrollbackData> {
+  const r = await fetch(`/api/buffer?session=${encodeURIComponent(sessionId)}&lines=${lines}`)
+  if (!r.ok) {
+    const body = await r.json().catch(() => ({}))
+    throw new Error(body.error || `buffer: ${r.status}`)
   }
   return r.json()
 }

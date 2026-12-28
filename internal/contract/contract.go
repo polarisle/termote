@@ -113,6 +113,29 @@ type TerminalView struct {
 	Text      string    `json:"text"`
 	Truncated bool      `json:"truncated"`
 	Links     []DirLink `json:"links,omitempty"`
+	// Lines 是带样式的行（includeStyles）；空则前端退回 Text 渲染。
+	Lines []TermLine `json:"lines,omitempty"`
+	// NumAbove 是视图之上还有的滚动缓冲行数（回看分页用）。
+	NumAbove int64 `json:"numAbove,omitempty"`
+}
+
+// TermLine 是终端视图的一行：按样式分段的文本。
+type TermLine struct {
+	Spans []TermSpan `json:"spans"`
+	// Soft 为真表示软换行，与下一行同属一个逻辑行。
+	Soft bool `json:"soft,omitempty"`
+}
+
+// TermSpan 是一段相同样式的文本；颜色为 CSS 值，空则继承主题。
+type TermSpan struct {
+	Text      string `json:"text"`
+	Fg        string `json:"fg,omitempty"`
+	Bg        string `json:"bg,omitempty"`
+	Bold      bool   `json:"bold,omitempty"`
+	Faint     bool   `json:"faint,omitempty"`
+	Italic    bool   `json:"italic,omitempty"`
+	Underline bool   `json:"underline,omitempty"`
+	Strike    bool   `json:"strike,omitempty"`
 }
 
 // ChatMessage 是聊天视图里的一条消息（对 claude/codex 等通用）。

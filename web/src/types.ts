@@ -91,10 +91,35 @@ export interface DirLink {
   path: string
 }
 
+// 终端视图的一段相同样式文本；颜色为 CSS 值，空则继承主题。
+export interface TermSpan {
+  text: string
+  fg?: string
+  bg?: string
+  bold?: boolean
+  faint?: boolean
+  italic?: boolean
+  underline?: boolean
+  strike?: boolean
+}
+
+export interface TermLine {
+  spans: TermSpan[]
+  soft?: boolean // 软换行，与下一行同属一个逻辑行
+}
+
 export interface TerminalView {
   text: string
   truncated: boolean
   links?: DirLink[]
+  lines?: TermLine[] // 带样式行；空则退回 text 渲染
+  numAbove?: number // 视图之上的滚动缓冲行数
+}
+
+// /api/buffer 的响应：回看面板分页加载。
+export interface ScrollbackData {
+  lines: TermLine[]
+  numAbove: number
 }
 
 export interface ChatMessage {

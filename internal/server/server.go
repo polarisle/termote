@@ -3,6 +3,7 @@
 //
 //	GET  /api/sessions        会话列表（缓存快照）
 //	GET  /api/view            一次性读取某会话视图（调试用）
+//	GET  /api/buffer          滚动回看（带样式行 + 之上剩余行数，只读）
 //	GET  /api/fs              目录浏览（任意绝对路径）
 //	POST /api/action          动作执行（工具条按钮 / 输入框发送）
 //	POST /api/line-op         行编辑代理（Tab 补全 / ↑↓ 历史）
@@ -28,6 +29,7 @@ import (
 	"path"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -39,6 +41,7 @@ import (
 	"termote/internal/jxa"
 	"termote/internal/live"
 	"termote/internal/plugin"
+	"termote/internal/termstyle"
 )
 
 type Server struct {
@@ -60,6 +63,7 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/sessions", s.handleSessions)
 	mux.HandleFunc("GET /api/view", s.handleView)
+	mux.HandleFunc("GET /api/buffer", s.handleBuffer)
 	mux.HandleFunc("GET /api/fs", s.handleFS)
 	mux.HandleFunc("POST /api/action", s.handleAction)
 	mux.HandleFunc("POST /api/line-op", s.handleLineOp)
@@ -120,6 +124,35 @@ func (s *Server) handleView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, view)
+}
+
+// ── 滚动回看 ─────────────────────────────────────────────────────────────────
+
+// handleBuffer 返回会话滚动缓冲的带样式行（只读快照，供回看面板分页加载）。
+func (s *Server) handleBuffer(w http.ResponseWriter, r *http.Request) {
+	id := r.URL.Query().Get("session")
+	if id == "" {
+		writeErr(w, http.StatusBadRequest, errors.New("missing session"))
+		return
+	}
+	lines := 1000
+	if v, err := strconv.Atoi(r.URL.Query().Get("lines")); err == nil && v > 0 {
+		lines = v
+	}
+	if lines > 5000 {
+		lines = 5000
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	styled, numAbove, err := s.api.StyledScreen(ctx, id, lines)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"lines":    termstyle.Render(styled),
+		"numAbove": numAbove,
+	})
 }
 
 // ── 输入建议 ─────────────────────────────────────────────────────────────────

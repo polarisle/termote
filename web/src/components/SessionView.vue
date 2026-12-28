@@ -9,6 +9,7 @@ import ChatView from './ChatView.vue'
 import DirBrowser from './DirBrowser.vue'
 import TaskPanel from './TaskPanel.vue'
 import RewindPicker from './RewindPicker.vue'
+import ScrollbackPanel from './ScrollbackPanel.vue'
 
 const props = defineProps<{
   session: Session
@@ -123,9 +124,13 @@ function openTasks() {
 // 历史回溯选择器。
 const rewindOpen = ref(false)
 
+// 滚动回看面板。
+const scrollbackOpen = ref(false)
+
 function onComposerOpen(hook: string) {
   if (hook === 'dir-browser') browserOpen.value = true
   else if (hook === 'rewind-picker') rewindOpen.value = true
+  else if (hook === 'scrollback') scrollbackOpen.value = true
 }
 
 async function rewindTo(text: string, mode: string) {
@@ -284,6 +289,12 @@ function renameEnter(e: KeyboardEvent) {
       :start-path="session.cwd || '/'"
       @close="browserOpen = false"
       @cd="cd"
+    />
+
+    <ScrollbackPanel
+      v-if="scrollbackOpen"
+      :session-id="session.id"
+      @close="scrollbackOpen = false"
     />
 
     <TaskPanel

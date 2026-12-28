@@ -285,6 +285,49 @@ button {
   padding: 4px 12px;
 }
 
+/* 终端样式分段（TermSpan 的 bold/faint/italic/underline/strike） */
+.term-b {
+  font-weight: 600;
+}
+.term-f {
+  opacity: 0.55;
+}
+.term-i {
+  font-style: italic;
+}
+.term-u {
+  text-decoration: underline;
+}
+.term-s {
+  text-decoration: line-through;
+}
+.term-u.term-s {
+  text-decoration: underline line-through;
+}
+
+/* 滚动回看面板：等宽字体 + 分页头 */
+.scrollback .scrollback-body {
+  font:
+    12.5px/1.5 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    'PingFang SC',
+    monospace;
+  background: var(--term-bg);
+}
+
+.scrollback-more {
+  display: flex;
+  justify-content: center;
+  padding: 8px 0;
+}
+
+.scrollback-lines {
+  white-space: pre-wrap;
+  word-break: break-all;
+  padding: 0 10px 10px;
+}
+
 /* ── 工具条（玻璃浮条）──────────────────────────────────────────────────── */
 
 /* 外层：左列可滚动按钮 + 右列固定「自定义」按钮。

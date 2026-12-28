@@ -386,11 +386,11 @@ func (c *Client) variables(ctx context.Context, sessionScope, tabScope string, n
 // Screen 返回会话的屏幕文本。trailingLines > 0 时取“屏幕 + 滚动回看”的末尾若干行，
 // 否则只取当前屏幕。软换行的行会被拼回一行。
 func (c *Client) Screen(ctx context.Context, sessionID string, trailingLines int) (string, error) {
-	body, err := c.call(ctx, fieldGetBuffer, encodeGetBuffer(sessionID, trailingLines, trailingLines <= 0))
+	body, err := c.call(ctx, fieldGetBuffer, encodeGetBuffer(sessionID, trailingLines, trailingLines <= 0, false))
 	if err != nil {
 		return "", err
 	}
-	status, lines, err := parseGetBuffer(body)
+	status, lines, _, err := parseGetBuffer(body)
 	if err != nil {
 		return "", err
 	}
@@ -412,6 +412,29 @@ func (c *Client) Screen(ctx context.Context, sessionID string, trailingLines int
 		lines2[i] = strings.TrimRight(lines2[i], " \t")
 	}
 	return strings.Join(lines2, "\n"), nil
+}
+
+// StyledScreen 返回带样式分段的行（includeStyles）与视图之上的滚动缓冲行数。
+func (c *Client) StyledScreen(ctx context.Context, sessionID string, trailingLines int) ([]StyledLine, int64, error) {
+	body, err := c.call(ctx, fieldGetBuffer, encodeGetBuffer(sessionID, trailingLines, trailingLines <= 0, true))
+	if err != nil {
+		return nil, 0, err
+	}
+	status, lines, numAbove, err := parseGetBuffer(body)
+	if err != nil {
+		return nil, 0, err
+	}
+	if err := errFromStatus(status); err != nil {
+		return nil, 0, err
+	}
+	out := make([]StyledLine, 0, len(lines))
+	for _, l := range lines {
+		out = append(out, StyledLine{
+			Runs: BuildRuns(l.text, l.cpp, l.styles),
+			Soft: l.continuation == softEOL,
+		})
+	}
+	return out, numAbove, nil
 }
 
 func (c *Client) SendText(ctx context.Context, sessionID, text string) error {
