@@ -297,6 +297,8 @@ func (p *Plugin) toolbar(s *plugin.SessionInfo, mode string, working bool, quest
 	}
 	var items []contract.ToolbarItem
 	items = append(items, key("esc", "esc", "escape"))
+	// ^C 强制中断：esc 不动时兜底；连按两次会退出 CC。
+	items = append(items, key("ctrl-c", "^C", "ctrl-c"))
 	// ↑/↓ 常驻（CC 输入历史 / 菜单导航），SVG 图标。
 	items = append(items,
 		contract.ToolbarItem{ID: "up", Label: "上", Icon: "up", Action: &contract.Action{Kind: "key", SessionID: s.ID, Key: "up"}},
