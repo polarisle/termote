@@ -449,15 +449,9 @@ func (p *Plugin) Exec(ctx context.Context, s *plugin.SessionInfo, a contract.Act
 		}
 		return p.API.SendText(ctx, s.ID, seq)
 	case "claude-option":
-		// 信任对话的按钮：yes = 直接确认（默认选中），no = ↓ 再确认。
+		// 信任对话的按钮：光标移到目标选项再确认，顺序以屏幕为准。
 		if a.Key == "yes" || a.Key == "no" {
-			if a.Key == "no" {
-				if err := p.API.SendText(ctx, s.ID, "\x1b[B"); err != nil {
-					return err
-				}
-				time.Sleep(200 * time.Millisecond)
-			}
-			return p.API.SendText(ctx, s.ID, "\r")
+			return answerTrust(ctx, &terminal{api: p.API, sessionID: s.ID}, a.Key)
 		}
 		// 发数字键选中选项；等屏幕刷新后确认已选中才补 Enter，
 		// 确认不了就停在选中状态（工具条的 ⏎ 可手动确认）。

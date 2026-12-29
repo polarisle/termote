@@ -730,6 +730,8 @@ var trustFooterRe = regexp.MustCompile(`(?i)enter to confirm`)
 // 转成 ChatPrompt（聊天视图渲染成按钮）。
 // 必须同时看到活动的 footer（enter to confirm）：对话被确认/退出后
 // 其文本仍留在滚动缓冲里，仅凭选项行会误报。
+// 选项顺序与光标位置以屏幕为准：claude 2.1 起无编号且 No 在前、
+// 光标默认停在 No 上，按固定顺序输出会把显示和应答一起做反。
 func TrustDialog(screen string) *contract.ChatPrompt {
 	lines := strings.Split(screen, "\n")
 	if len(lines) > 20 {
@@ -755,22 +757,24 @@ func TrustDialog(screen string) *contract.ChatPrompt {
 	if !footer {
 		return nil
 	}
-	yesSelected := false
-	var body []string
+	var options []contract.PromptOption
 	for _, l := range lines {
-		if strings.Contains(l, "Yes, I trust") {
-			if strings.Contains(l, "❯") {
-				yesSelected = true
-			}
-			body = append(body, strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(l), "❯")))
+		var key, label string
+		switch {
+		case strings.Contains(l, "Yes, I trust"):
+			key, label = "yes", "Yes, I trust this folder"
+		case strings.Contains(l, "No, exit"):
+			key, label = "no", "No, exit"
+		default:
+			continue
 		}
+		options = append(options, contract.PromptOption{Key: key, Label: label, Selected: strings.Contains(l, "❯")})
+	}
+	if len(options) != 2 {
+		return nil
 	}
 	return &contract.ChatPrompt{
 		Question: "是否信任此文件夹？",
-		Text:     strings.Join(body, "\n"),
-		Options: []contract.PromptOption{
-			{Key: "yes", Label: "Yes, I trust this folder", Selected: yesSelected},
-			{Key: "no", Label: "No, exit"},
-		},
+		Options:  options,
 	}
 }

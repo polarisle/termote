@@ -330,6 +330,51 @@ func AnswerQuestion(ctx context.Context, t *terminal, prompt string, answer cont
 	return qerr("未知操作 %q", answer.Op)
 }
 
+// answerTrust 应答信任对话：把光标（❯）移到目标选项再回车。
+// 顺序与默认光标以屏幕为准（claude 2.1 起 No 在前且停着 No），
+// 移不到位就报错，绝不盲发回车。
+func answerTrust(ctx context.Context, t *terminal, key string) error {
+	screen, err := t.read(ctx)
+	if err != nil {
+		return err
+	}
+	q := TrustDialog(ScreenText(screen))
+	if q == nil {
+		return qerr("信任对话已经不在屏幕上了。")
+	}
+	target, cursor := -1, -1
+	for i, o := range q.Options {
+		if o.Key == key {
+			target = i
+		}
+		if o.Selected {
+			cursor = i
+		}
+	}
+	if target < 0 || cursor < 0 {
+		return qerr("信任对话里找不到 %s 选项。", key)
+	}
+	if cursor != target {
+		dir := "up"
+		if target > cursor {
+			dir = "down"
+		}
+		if err := t.typeKeys(ctx, strings.Repeat(questionKeys[dir], abs(target-cursor))); err != nil {
+			return err
+		}
+		time.Sleep(250 * time.Millisecond)
+		screen, err := t.read(ctx)
+		if err != nil {
+			return err
+		}
+		now := TrustDialog(ScreenText(screen))
+		if now == nil || target >= len(now.Options) || !now.Options[target].Selected {
+			return qerr("光标没移到目标选项，请在终端视图手动确认。")
+		}
+	}
+	return t.typeKeys(ctx, questionKeys["enter"])
+}
+
 func abs(n int) int {
 	if n < 0 {
 		return -n

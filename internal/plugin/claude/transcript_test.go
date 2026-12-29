@@ -207,16 +207,34 @@ func TestLivePromptOptions(t *testing.T) {
 }
 
 func TestTrustDialog(t *testing.T) {
-	screen := "Do you trust the files in this folder?\n" +
+	// claude 2.0 布局：带编号，Yes 在前，光标停在 Yes。
+	old := "Do you trust the files in this folder?\n" +
 		"❯ 1. Yes, I trust this folder\n" +
 		"  2. No, exit\n" +
 		"Enter to confirm\n"
-	p := TrustDialog(screen)
+	p := TrustDialog(old)
 	if p == nil {
-		t.Fatal("expected trust dialog")
+		t.Fatal("expected trust dialog (2.0 layout)")
 	}
-	if len(p.Options) != 2 || !p.Options[0].Selected {
+	if len(p.Options) != 2 || p.Options[0].Key != "yes" || !p.Options[0].Selected {
 		t.Fatalf("options: %+v", p.Options)
+	}
+	// claude 2.1 布局：无编号，No 在前，光标停在 No。
+	screen := "Trust this folder?\n" +
+		"  /Users/will/demo\n" +
+		"  Files here can run code without asking.\n" +
+		"❯ No, exit\n" +
+		"  Yes, I trust this folder\n" +
+		"enter to confirm · esc to cancel\n"
+	p = TrustDialog(screen)
+	if p == nil {
+		t.Fatal("expected trust dialog (2.1 layout)")
+	}
+	if len(p.Options) != 2 || p.Options[0].Key != "no" || p.Options[1].Key != "yes" {
+		t.Fatalf("options: %+v", p.Options)
+	}
+	if !p.Options[0].Selected || p.Options[1].Selected {
+		t.Fatalf("cursor should be on No: %+v", p.Options)
 	}
 	// 没有活动 footer（enter to confirm 被滚走）时不应误报。
 	if q := TrustDialog("Do you trust the files in this folder?\n❯ 1. Yes, I trust this folder\n"); q != nil {
