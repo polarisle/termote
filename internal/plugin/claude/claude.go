@@ -280,6 +280,13 @@ func (p *Plugin) View(ctx context.Context, s *plugin.SessionInfo) (*contract.Liv
 		}
 	}
 
+	// 新会话还没有 transcript 记录时，模型从 CC 配置的默认模型兜底。
+	if chat.Model == "" {
+		if home, err := os.UserHomeDir(); err == nil {
+			chat.Model = DefaultModel(home, s.CWD)
+		}
+	}
+
 	view := &contract.LiveViewData{
 		Plugin:   p.ID(),
 		Views:    []string{"chat", "terminal"},

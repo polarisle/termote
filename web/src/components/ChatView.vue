@@ -214,7 +214,7 @@ function otherEnter(e: KeyboardEvent) {
         {{ view.agents }} agent{{ view.agents > 1 ? 's' : '' }}
       </button>
       <span v-if="view.context" class="status-ctx" :class="{ hot: ctxHot(view.context) }">{{ ctxText(view.context) }}</span>
-      <button v-if="view.model || view.context" class="info-btn" title="会话信息" @click.stop="toggleInfo">
+      <button class="info-btn" title="会话信息" @click.stop="toggleInfo">
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
           <circle cx="5" cy="12" r="1.9" fill="currentColor" />
           <circle cx="12" cy="12" r="1.9" fill="currentColor" />
