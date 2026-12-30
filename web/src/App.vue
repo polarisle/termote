@@ -45,6 +45,15 @@ function back() {
   selectedId.value = null
 }
 
+// /clear 乐观清空：不等服务端推送，立即清掉当前会话的消息列表。
+function onCleared() {
+  const v = selectedId.value ? views.value.get(selectedId.value) : null
+  if (v?.chat) {
+    v.chat.messages = []
+    views.value = new Map(views.value)
+  }
+}
+
 function onResize() {
   wide.value = window.innerWidth >= 900
 }
@@ -104,7 +113,7 @@ onUnmounted(() => {
         <SessionList :sessions="sessions" :selected-id="selectedId" @select="select" />
       </div>
       <div class="detail" v-if="selected">
-        <SessionView :session="selected" :sessions="sessions" :view="selectedView" @back="back" @switch="select" />
+        <SessionView :session="selected" :sessions="sessions" :view="selectedView" @back="back" @switch="select" @cleared="onCleared" />
       </div>
     </div>
   </div>

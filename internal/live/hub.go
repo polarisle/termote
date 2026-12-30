@@ -240,6 +240,7 @@ func (h *Hub) tick(sessionID string) {
 	w.running = true
 	w.timer = nil
 	w.mu.Unlock()
+	tick0 := time.Now()
 
 	var (
 		msg contract.LiveMessage
@@ -261,6 +262,7 @@ func (h *Hub) tick(sessionID string) {
 		}
 	}
 
+	h.log.Debug("tick read", "session", sessionID, "took", time.Since(tick0).Round(time.Millisecond))
 	w.mu.Lock()
 	w.running = false
 	w.readAt = time.Now()

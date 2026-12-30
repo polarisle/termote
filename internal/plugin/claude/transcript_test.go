@@ -104,9 +104,9 @@ func TestTaggedMessages(t *testing.T) {
 			},
 		},
 		{
-			name: "command-name 斜杠命令",
-			rec:  userText("a1", "", "<command-name>/compact</command-name>"),
-			want: func(m []contract.ChatMessage) bool { return len(m) == 1 && m[0].Text == "/compact" },
+			name: "command-name 斜杠命令不进聊天视图",
+			rec:  userText("a1", "", "<command-name>/clear</command-name>"),
+			want: func(m []contract.ChatMessage) bool { return len(m) == 0 },
 		},
 		{
 			name: "bash-stdout 无输出时省略",

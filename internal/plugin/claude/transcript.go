@@ -110,11 +110,9 @@ func taggedMessages(text, id string) ([]contract.ChatMessage, bool) {
 		}
 		return out, true
 	case strings.HasPrefix(t, "<command-name>"), strings.HasPrefix(t, "<command-message>"), strings.HasPrefix(t, "<command-args>"):
-		name := tag(t, "command-name")
-		if name == "" {
-			name = "/" + tag(t, "command-message")
-		}
-		return []contract.ChatMessage{{ID: id, Role: "user", Text: bounded(strings.Join(nonEmpty(name, tag(t, "command-args")), " "))}}, true
+		// 斜杠命令（/clear /model /rewind…）是本地 UI 操作，不进聊天视图；
+		// 命令与输出在终端视图可见。
+		return nil, true
 	case strings.HasPrefix(t, "<bash-input>"):
 		return []contract.ChatMessage{{ID: id, Role: "user", Text: bounded("! " + tag(t, "bash-input"))}}, true
 	case strings.HasPrefix(t, "<bash-stdout>"), strings.HasPrefix(t, "<bash-stderr>"):

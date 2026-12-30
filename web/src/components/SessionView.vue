@@ -17,7 +17,7 @@ const props = defineProps<{
   view: LiveViewData | null
 }>()
 
-const emit = defineEmits<{ back: []; switch: [id: string] }>()
+const emit = defineEmits<{ back: []; switch: [id: string]; cleared: [] }>()
 
 const browserOpen = ref(false)
 const menuOpen = ref(false)
@@ -68,8 +68,11 @@ const windowTabs = computed(() =>
 const barItems = computed(() => (props.view?.toolbar ?? []).filter((t) => t.placement !== 'composer'))
 const composerItems = computed(() => (props.view?.toolbar ?? []).filter((t) => t.placement === 'composer'))
 
-async function onComposerAction(item: { action?: import('../types').Action }) {
-  if (item.action) await postAction({ ...item.action, sessionId: props.session.id })
+async function onComposerAction(item: { id?: string; action?: import('../types').Action }) {
+  if (!item.action) return
+  // /clear 先乐观清空本地消息：CC 落盘新 transcript 后服务端才会推空列表。
+  if (item.id === 'clear') emit('cleared')
+  await postAction({ ...item.action, sessionId: props.session.id })
 }
 
 function switchView(kind: string) {
