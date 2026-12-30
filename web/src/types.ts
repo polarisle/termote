@@ -22,6 +22,7 @@ export interface Session {
 export interface SessionList {
   running: boolean
   sessions: Session[]
+  version?: string
 }
 
 export interface Upload {

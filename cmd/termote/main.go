@@ -30,6 +30,9 @@ import (
 	"termote/web"
 )
 
+// version 由构建时注入：make build 用 git describe，发版 workflow 用 tag 名。
+var version = "dev"
+
 func main() {
 	addr := flag.String("addr", ":7746", "listen address (default: all interfaces, LAN access)")
 	webDist := flag.String("web-dist", "", "serve web assets from this directory instead of the embedded build")
@@ -89,7 +92,7 @@ func main() {
 	if *webDist != "" {
 		static = os.DirFS(*webDist)
 	}
-	srv := server.New(api, plugins, sessions, hub, attention, commands, log, static)
+	srv := server.New(api, plugins, sessions, hub, attention, commands, log, static, version)
 
 	sessions.Start(ctx)
 

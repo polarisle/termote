@@ -2,7 +2,7 @@
 
 build:
 	cd web && npm install && npm run build
-	go build -o bin/termote ./cmd/termote
+	go build -ldflags "-X main.version=$$(git describe --tags --always)" -o bin/termote ./cmd/termote
 
 dev-backend:
 	go run ./cmd/termote

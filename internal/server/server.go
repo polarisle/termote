@@ -53,10 +53,12 @@ type Server struct {
 	commands  *CustomCommands
 	log       *slog.Logger
 	static    fs.FS
+	// version 是构建时 ldflags 注入的版本串（git describe / 发版 tag）。
+	version string
 }
 
-func New(api *itermapi.Client, plugins *plugin.Registry, sessions *SessionCache, hub *live.Hub, attention *Attention, commands *CustomCommands, log *slog.Logger, static fs.FS) *Server {
-	return &Server{api: api, plugins: plugins, sessions: sessions, hub: hub, attention: attention, commands: commands, log: log, static: static}
+func New(api *itermapi.Client, plugins *plugin.Registry, sessions *SessionCache, hub *live.Hub, attention *Attention, commands *CustomCommands, log *slog.Logger, static fs.FS, version string) *Server {
+	return &Server{api: api, plugins: plugins, sessions: sessions, hub: hub, attention: attention, commands: commands, log: log, static: static, version: version}
 }
 
 func (s *Server) Handler() http.Handler {
@@ -92,6 +94,7 @@ func writeErr(w http.ResponseWriter, status int, err error) {
 
 func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request) {
 	list := s.sessions.List()
+	list.Version = s.version
 	if s.attention != nil {
 		s.attention.Merge(list.Sessions)
 	}

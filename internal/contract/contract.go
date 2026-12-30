@@ -29,6 +29,8 @@ type Session struct {
 type SessionList struct {
 	Running  bool      `json:"running"`
 	Sessions []Session `json:"sessions"`
+	// Version 是服务端构建版本（ldflags 注入），前端展示用。
+	Version string `json:"version,omitempty"`
 }
 
 // Action 是前端发回服务端的操作。工具条按钮内嵌一个 Action，

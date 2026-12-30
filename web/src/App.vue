@@ -7,6 +7,7 @@ import SessionView from './components/SessionView.vue'
 
 const sessions = ref<Session[]>([])
 const running = ref(true)
+const version = ref('')
 const selectedId = ref<string | null>(null)
 const views = ref<Map<string, LiveViewData>>(new Map())
 const liveError = ref('')
@@ -25,6 +26,7 @@ async function refreshSessions() {
   try {
     const list = await fetchSessions()
     running.value = list.running
+    if (list.version) version.value = list.version
     sessions.value = list.sessions
     if (selectedId.value && !list.sessions.some((s) => s.id === selectedId.value)) {
       back()
@@ -107,7 +109,9 @@ onUnmounted(() => {
             />
             <path d="M13.5 16h4" stroke="#4da3ff" stroke-width="2.2" stroke-linecap="round" />
           </svg>
-          <div class="topbar-title">Termote</div>
+          <div class="topbar-title">
+            Termote<span v-if="version" class="topbar-ver">{{ version }}</span>
+          </div>
           <button class="icon-btn" @click="postAction({ kind: 'new-window' })" title="新窗口">＋</button>
         </div>
         <SessionList :sessions="sessions" :selected-id="selectedId" @select="select" />
