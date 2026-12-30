@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import MarkdownIt from 'markdown-it'
 import type { ChatMessage, ChatView as ChatViewData, QuestionAnswer } from '../types'
 import { fetchGitBranch } from '../api'
@@ -24,11 +24,52 @@ const expanded = ref(new Set<string>())
 const scroller = ref<HTMLElement | null>(null)
 const otherText = ref('')
 
-function toggle(id: string) {
+// ── 滚动跟随：只有用户停在最底部才自动滚动 ────────────────────────────────────
+
+// 距底部小于该值（px）视为"在最底部"，留少量余量容忍子像素与惯性回弹。
+const BOTTOM_GAP = 24
+const atBottom = ref(true)
+
+function bottomGap(el: HTMLElement): number {
+  return el.scrollHeight - el.scrollTop - el.clientHeight
+}
+
+// 滚动事件里更新 atBottom：程序滚动与用户滚动都会经过这里收敛到真实位置。
+function onScroll() {
+  const el = scroller.value
+  if (!el) return
+  atBottom.value = bottomGap(el) < BOTTOM_GAP
+}
+
+function scrollToBottom(smooth: boolean) {
+  const el = scroller.value
+  if (!el) return
+  el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' })
+}
+
+// 视口尺寸变化（旋转屏、手机键盘）后在底部则钉住，否则重算按钮可见性。
+let resizeOb: ResizeObserver | undefined
+onMounted(() => {
+  resizeOb = new ResizeObserver(() => {
+    const el = scroller.value
+    if (!el) return
+    if (atBottom.value) el.scrollTop = el.scrollHeight
+    else atBottom.value = bottomGap(el) < BOTTOM_GAP
+  })
+  if (scroller.value) resizeOb.observe(scroller.value)
+})
+
+onBeforeUnmount(() => resizeOb?.disconnect())
+
+// 展开/折叠工具详情会改变内容高度；在底部时钉住底部，保证视野内容稳定。
+async function toggle(id: string) {
   const s = new Set(expanded.value)
   if (s.has(id)) s.delete(id)
   else s.add(id)
   expanded.value = s
+  await nextTick()
+  const el = scroller.value
+  if (el && atBottom.value) el.scrollTop = el.scrollHeight
 }
 
 // ── 工具调用结构化渲染 ───────────────────────────────────────────────────────
@@ -106,25 +147,35 @@ function toolSummary(m: ChatMessage): string {
   return first?.slice(0, 120) ?? ''
 }
 
-// 新消息到达时滚到底部；进入会话（或切换回来）先无条件跳到最新内容，
-// 之后的自动滚动只在用户本就在底部附近时跟随（读历史时不打扰）。
+// 新消息到达时跟随到底部；进入会话（或切换回来）先无条件跳到最新内容，
+// 之后只在用户本就停在最底部时才自动跟随（读历史时不打扰，显示回底按钮）。
+// 例外：自己刚发出的消息追加到末尾时无条件跳底，否则发消息后看不到内容。
 let jumpedFor = ''
+let prevLen = 0
 watch(
   () => [props.sessionId, props.view.messages.length, !!props.view.prompt, props.view.working] as const,
   async () => {
     await nextTick()
     const el = scroller.value
     if (!el) return
+    const msgs = props.view.messages
     if (jumpedFor !== props.sessionId) {
-      if (props.view.messages.length > 0) {
+      if (msgs.length > 0) {
         jumpedFor = props.sessionId
+        prevLen = msgs.length
+        atBottom.value = true
         el.scrollTop = el.scrollHeight
       }
       return
     }
-    if (el.scrollHeight - el.scrollTop - el.clientHeight < 240) {
+    const grew = msgs.length > prevLen
+    prevLen = msgs.length
+    if (grew && msgs[msgs.length - 1].role === 'user') {
+      atBottom.value = true
       el.scrollTop = el.scrollHeight
+      return
     }
+    if (atBottom.value) el.scrollTop = el.scrollHeight
   },
 )
 
@@ -237,51 +288,65 @@ function otherEnter(e: KeyboardEvent) {
       </div>
     </div>
 
-    <div class="chat-scroll" ref="scroller">
-      <div v-if="view.notice" class="chat-notice">{{ view.notice }}</div>
+    <div class="chat-scroll-wrap">
+      <div class="chat-scroll" ref="scroller" @scroll="onScroll">
+        <div v-if="view.notice" class="chat-notice">{{ view.notice }}</div>
 
-      <div v-for="m in view.messages" :key="m.id" class="msg" :class="m.role">
-        <!-- 用户消息：右侧气泡 -->
-        <div v-if="m.role === 'user'" class="bubble">{{ m.text }}</div>
+        <div v-for="m in view.messages" :key="m.id" class="msg" :class="m.role">
+          <!-- 用户消息：右侧气泡 -->
+          <div v-if="m.role === 'user'" class="bubble">{{ m.text }}</div>
 
-        <!-- 助手消息：Markdown 渲染 -->
-        <div v-else-if="m.role === 'assistant'" class="assistant-text md" v-html="render(m.text)"></div>
+          <!-- 助手消息：Markdown 渲染 -->
+          <div v-else-if="m.role === 'assistant'" class="assistant-text md" v-html="render(m.text)"></div>
 
-        <!-- 工具调用：紧凑一行，点击展开（Edit/Write/Bash 有代码高亮） -->
-        <button v-else class="tool-row" :class="m.status" @click="toggle(m.id)">
-          <span class="tool-icon">{{
-            m.status === 'error' ? '✗' : m.status === 'pending' ? '◌' : '✓'
-          }}</span>
-          <span class="tool-name">{{ m.name || 'Tool' }}</span>
-          <span class="tool-summary">{{ toolSummary(m) }}</span>
-          <span class="tool-chev">{{ expanded.has(m.id) ? '▾' : '▸' }}</span>
-          <div v-if="expanded.has(m.id)" class="tool-detail" @click.stop>
-            <template v-if="toolShape(m)">
-              <!-- Edit：diff 呈现，旧行红、新行绿，均按文件语言高亮 -->
-              <div v-if="toolShape(m)!.kind === 'diff'" class="diff">
-                <div v-if="toolShape(m)!.file" class="diff-file">{{ shortPath(toolShape(m)!.file!) }}</div>
-                <div class="diff-body">
-                  <div
-                    v-for="(l, i) in toolShape(m)!.diff"
-                    :key="i"
-                    class="diff-line"
-                    :class="l.kind"
-                  ><span class="diff-mark">{{ l.kind === 'del' ? '−' : '+' }}</span><span class="diff-code" v-html="l.html"></span></div>
+          <!-- 工具调用：紧凑一行，点击展开（Edit/Write/Bash 有代码高亮） -->
+          <button v-else class="tool-row" :class="m.status" @click="toggle(m.id)">
+            <span class="tool-icon">{{
+              m.status === 'error' ? '✗' : m.status === 'pending' ? '◌' : '✓'
+            }}</span>
+            <span class="tool-name">{{ m.name || 'Tool' }}</span>
+            <span class="tool-summary">{{ toolSummary(m) }}</span>
+            <span class="tool-chev">{{ expanded.has(m.id) ? '▾' : '▸' }}</span>
+            <div v-if="expanded.has(m.id)" class="tool-detail" @click.stop>
+              <template v-if="toolShape(m)">
+                <!-- Edit：diff 呈现，旧行红、新行绿，均按文件语言高亮 -->
+                <div v-if="toolShape(m)!.kind === 'diff'" class="diff">
+                  <div v-if="toolShape(m)!.file" class="diff-file">{{ shortPath(toolShape(m)!.file!) }}</div>
+                  <div class="diff-body">
+                    <div
+                      v-for="(l, i) in toolShape(m)!.diff"
+                      :key="i"
+                      class="diff-line"
+                      :class="l.kind"
+                    ><span class="diff-mark">{{ l.kind === 'del' ? '−' : '+' }}</span><span class="diff-code" v-html="l.html"></span></div>
+                  </div>
                 </div>
-              </div>
-              <!-- Write：整块代码高亮 -->
-              <div v-else-if="toolShape(m)!.kind === 'code'" class="code-block">
-                <div v-if="toolShape(m)!.file" class="diff-file">{{ shortPath(toolShape(m)!.file!) }}</div>
-                <pre class="hljs code-pre"><code><span v-for="(l, i) in toolShape(m)!.codeLines" :key="i" v-html="l + '\n'"></span></code></pre>
-              </div>
-              <!-- Bash：命令高亮 -->
-              <pre v-else-if="toolShape(m)!.kind === 'bash'" class="hljs code-pre one"><code><span v-for="(l, i) in toolShape(m)!.codeLines" :key="i" v-html="l + '\n'"></span></code></pre>
-            </template>
-            <div v-else-if="m.text" class="tool-block"><div class="tool-block-label">输入</div><pre>{{ fallbackJson(m) }}</pre></div>
-            <div v-if="m.result" class="tool-block"><div class="tool-block-label">结果</div><pre>{{ m.result }}</pre></div>
-          </div>
-        </button>
+                <!-- Write：整块代码高亮 -->
+                <div v-else-if="toolShape(m)!.kind === 'code'" class="code-block">
+                  <div v-if="toolShape(m)!.file" class="diff-file">{{ shortPath(toolShape(m)!.file!) }}</div>
+                  <pre class="hljs code-pre"><code><span v-for="(l, i) in toolShape(m)!.codeLines" :key="i" v-html="l + '\n'"></span></code></pre>
+                </div>
+                <!-- Bash：命令高亮 -->
+                <pre v-else-if="toolShape(m)!.kind === 'bash'" class="hljs code-pre one"><code><span v-for="(l, i) in toolShape(m)!.codeLines" :key="i" v-html="l + '\n'"></span></code></pre>
+              </template>
+              <div v-else-if="m.text" class="tool-block"><div class="tool-block-label">输入</div><pre>{{ fallbackJson(m) }}</pre></div>
+              <div v-if="m.result" class="tool-block"><div class="tool-block-label">结果</div><pre>{{ m.result }}</pre></div>
+            </div>
+          </button>
+        </div>
       </div>
+      <!-- 不在最底部时显示的回底按钮（滚动区底部居中） -->
+      <button
+        v-if="!atBottom"
+        class="jump-btn"
+        title="回到底部"
+        aria-label="回到底部"
+        @click="scrollToBottom(true)"
+      >
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+          <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </button>
     </div>
 
     <!-- AskUserQuestion 对话框 -->
@@ -485,12 +550,40 @@ function otherEnter(e: KeyboardEvent) {
   font-size: 12px;
 }
 
+/* 滚动区外层：只为了给回底按钮一个定位上下文 */
+.chat-scroll-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
 .chat-scroll {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   padding: 12px 14px;
   -webkit-overflow-scrolling: touch;
+}
+
+/* 不在最底部时悬浮的"回到底部"按钮，滚动区底部居中 */
+.jump-btn {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: blur(20px) saturate(175%);
+  backdrop: blur(20px) saturate(175%);
+  box-shadow: var(--rim), var(--shadow);
+  color: var(--text);
 }
 
 .chat-notice {
