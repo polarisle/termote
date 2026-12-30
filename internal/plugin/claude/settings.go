@@ -24,7 +24,7 @@ var modelAlias = map[string]string{
 
 // DefaultModel 解析会话的默认模型：全局 → 项目 → 项目 local 的
 // settings.json 依次合并（后者覆盖前者）取 model 字段；别名
-//（opus/sonnet/haiku）展开成具体模型，settings env 优先、系统 env 兜底。
+// （opus/sonnet/haiku）展开成具体模型，settings env 优先、系统 env 兜底。
 func DefaultModel(home, cwd string) string {
 	paths := []string{
 		filepath.Join(home, ".claude", "settings.json"),

@@ -144,6 +144,23 @@ func (p *Plugin) Exec(ctx context.Context, s *plugin.SessionInfo, a contract.Act
 		if !ok {
 			return fmt.Errorf("unsupported key %q", a.Key)
 		}
+		// ↑/↓ 发送后读屏自检：esc esc 打断 CC 退出时第二个 esc 会残留成
+		// 孤儿 ESC，zsh 把它当 pending meta，吞掉下一个转义序列的首字节
+		// （方向键变成字面 [A 插入）。检测到就清行重发一次。
+		if a.Key == "up" || a.Key == "down" {
+			if err := p.API.SendText(ctx, s.ID, seq); err != nil {
+				return err
+			}
+			time.Sleep(150 * time.Millisecond)
+			if screen, err := p.API.Screen(ctx, s.ID, 10); err == nil {
+				if line, _ := parseCommandLine(screen); strings.HasSuffix(line, seq[1:]) {
+					_ = p.API.SendText(ctx, s.ID, "\x15")
+					time.Sleep(60 * time.Millisecond)
+					return p.API.SendText(ctx, s.ID, seq)
+				}
+			}
+			return nil
+		}
 		return p.API.SendText(ctx, s.ID, seq)
 	case "cd":
 		path, err := resolveDir(a.Path)

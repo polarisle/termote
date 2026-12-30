@@ -10,7 +10,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -376,81 +375,7 @@ func (p *Plugin) Exec(ctx context.Context, s *plugin.SessionInfo, a contract.Act
 		}
 		return nil
 	case "rewind-to":
-		// 打开 rewind 菜单（双 esc），在列表中定位到目标消息并确认。
-		target := normalizeText(a.Text)
-		if len(target) < 8 {
-			return fmt.Errorf("目标消息太短")
-		}
-		key24 := target
-		if len(key24) > 24 {
-			key24 = key24[:24]
-		}
-		if err := p.API.SendText(ctx, s.ID, "\x1b"); err != nil {
-			return err
-		}
-		time.Sleep(200 * time.Millisecond)
-		if err := p.API.SendText(ctx, s.ID, "\x1b"); err != nil {
-			return err
-		}
-		time.Sleep(400 * time.Millisecond)
-		for attempt := 0; attempt < 3; attempt++ {
-			screen, err := p.API.Screen(ctx, s.ID, 40)
-			if err != nil {
-				return err
-			}
-			lines := strings.Split(ScreenText(screen), "\n")
-			cursor, targetLine := -1, -1
-			for i, l := range lines {
-				if strings.Contains(l, "❯") {
-					cursor = i
-				}
-				if targetLine < 0 && strings.Contains(normalizeText(l), key24) {
-					targetLine = i
-				}
-			}
-			if cursor < 0 || targetLine < 0 {
-				return fmt.Errorf("回退菜单里没找到这条消息，请在终端视图手动选择")
-			}
-			if cursor == targetLine {
-				if err := p.API.SendText(ctx, s.ID, "\r"); err != nil {
-					return err
-				}
-				// 选中消息后 CC 可能追问处理方式（仅对话 / 连代码），
-				// 按用户选择按数字键；没有追问则恢复对话本身就是默认。
-				time.Sleep(500 * time.Millisecond)
-				after, err := p.API.Screen(ctx, s.ID, 30)
-				if err == nil {
-					lower := strings.ToLower(ScreenText(after))
-					if strings.Contains(lower, "conversation") && (strings.Contains(lower, "code") || strings.Contains(lower, "changes")) {
-						digit := "1"
-						if a.Mode == "code" {
-							digit = "2"
-						}
-						// 选项编号以屏幕为准：含 code 字样的那项是几就按几。
-						for _, l := range strings.Split(lower, "\n") {
-							if strings.Contains(l, "code") || strings.Contains(l, "changes") {
-								if m := regexp.MustCompile(`(\d)[.)]`).FindStringSubmatch(l); m != nil {
-									digit = m[1]
-									break
-								}
-							}
-						}
-						return p.API.SendText(ctx, s.ID, digit)
-					}
-				}
-				return nil
-			}
-			delta := targetLine - cursor
-			arrow := "\x1b[A"
-			if delta > 0 {
-				arrow = "\x1b[B"
-			}
-			if err := p.API.SendText(ctx, s.ID, strings.Repeat(arrow, delta)); err != nil {
-				return err
-			}
-			time.Sleep(250 * time.Millisecond)
-		}
-		return fmt.Errorf("定位失败，请在终端视图手动选择")
+		return p.rewindTo(ctx, s, a)
 	case "key":
 		seq, ok := keySeqs[a.Key]
 		if !ok {
@@ -579,7 +504,8 @@ func parseCCInputLine(screen string) (line string, tail []string) {
 }
 
 // normalizeText 压缩空白并去装饰，供屏幕行与目标消息对齐匹配。
+// … 是 CC 截断长消息的省略号，一并去掉。
 func normalizeText(s string) string {
 	s = strings.Join(strings.Fields(s), " ")
-	return strings.Trim(s, "❯›>│┃|─━ ")
+	return strings.Trim(s, "❯›>│┃|─━ …")
 }
