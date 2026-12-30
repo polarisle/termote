@@ -205,6 +205,8 @@ type ChatView struct {
 	// Model 是当前使用的模型（来自 transcript 最新 assistant 记录）。
 	Model  string `json:"model,omitempty"`
 	Notice string `json:"notice,omitempty"`
+	// Queued 是忙时发送、仍在 CC 输入区排队等下一轮的消息（transcript 里还没有）。
+	Queued []string `json:"queued,omitempty"`
 }
 
 // ── AskUserQuestion 对话框（从屏幕解析）──────────────────────────────────────

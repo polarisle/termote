@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -286,6 +287,9 @@ func (p *Plugin) View(ctx context.Context, s *plugin.SessionInfo) (*contract.Liv
 		}
 	}
 
+	// 忙时发送的消息在 CC 输入区排队，transcript 里还没有；从屏幕挖出来展示。
+	chat.Queued = QueuedMessages(screen, chat.Messages)
+
 	view := &contract.LiveViewData{
 		Plugin:   p.ID(),
 		Views:    []string{"chat", "terminal"},
@@ -508,4 +512,50 @@ func parseCCInputLine(screen string) (line string, tail []string) {
 func normalizeText(s string) string {
 	s = strings.Join(strings.Fields(s), " ")
 	return strings.Trim(s, "❯›>│┃|─━ …")
+}
+
+// ── 排队消息：CC 忙时发送的消息在输入区排队，transcript 里还没有 ──────────────
+
+// 排队块末尾的标记行：  ⎿  Queued · ctrl+enter to send now
+var queuedMarkRe = regexp.MustCompile(`^\s*⎿\s*Queued\b`)
+
+// QueuedMessages 从屏幕里取出排队的消息文本。排队块在 Queued 标记行之上、
+// 由若干 "❯ 文本" 回显行组成（空行分隔）；正在处理的那条消息也回显在其中，
+// 它是 transcript 的最后一条 user 消息，按内容比对剔除。
+func QueuedMessages(screen string, msgs []contract.ChatMessage) []string {
+	lines := strings.Split(screen, "\n")
+	mark := -1
+	for i, l := range lines {
+		if queuedMarkRe.MatchString(l) {
+			mark = i
+			break
+		}
+	}
+	if mark < 0 {
+		return nil
+	}
+	lastUser := ""
+	for i := len(msgs) - 1; i >= 0; i-- {
+		if msgs[i].Role == "user" {
+			lastUser = normalizeText(msgs[i].Text)
+			break
+		}
+	}
+	var out []string
+	for i := mark - 1; i >= 0; i-- {
+		t := strings.TrimSpace(lines[i])
+		if t == "" {
+			continue
+		}
+		if !strings.HasPrefix(t, "❯") {
+			break // 碰到非回显行：排队块结束，上面是普通对话输出
+		}
+		text := strings.TrimSpace(strings.TrimPrefix(t, "❯"))
+		norm := normalizeText(text)
+		if norm == "" || norm == lastUser {
+			continue // 正在处理的那条
+		}
+		out = append([]string{text}, out...) // 从下往上收集，头插恢复时间序
+	}
+	return out
 }

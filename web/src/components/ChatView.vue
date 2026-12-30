@@ -153,7 +153,14 @@ function toolSummary(m: ChatMessage): string {
 let jumpedFor = ''
 let prevLen = 0
 watch(
-  () => [props.sessionId, props.view.messages.length, !!props.view.prompt, props.view.working] as const,
+  () =>
+    [
+      props.sessionId,
+      props.view.messages.length,
+      props.view.queued?.length ?? 0,
+      !!props.view.prompt,
+      props.view.working,
+    ] as const,
   async () => {
     await nextTick()
     const el = scroller.value
@@ -333,6 +340,11 @@ function otherEnter(e: KeyboardEvent) {
               <div v-if="m.result" class="tool-block"><div class="tool-block-label">结果</div><pre>{{ m.result }}</pre></div>
             </div>
           </button>
+        </div>
+        <!-- 忙时发送的排队消息：还没进对话记录，单独一框展示 -->
+        <div v-if="view.queued?.length" class="queued-box">
+          <div class="queued-label">排队中 · 本轮结束后发送</div>
+          <div v-for="(t, i) in view.queued" :key="i" class="queued-item">{{ t }}</div>
         </div>
       </div>
       <!-- 不在最底部时显示的回底按钮（滚动区底部居中） -->
@@ -600,6 +612,28 @@ function otherEnter(e: KeyboardEvent) {
 .msg.user {
   display: flex;
   justify-content: flex-end;
+}
+
+/* 忙时排队的消息：还没正式进对话，虚线框表示等待状态 */
+.queued-box {
+  margin: 4px 0 10px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  padding: 8px 12px;
+}
+
+.queued-label {
+  font-size: 11px;
+  color: var(--text-dim);
+  margin-bottom: 4px;
+}
+
+.queued-item {
+  font-size: 13px;
+  color: var(--text-dim);
+  padding: 3px 0;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 .bubble {

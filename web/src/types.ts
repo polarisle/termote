@@ -234,6 +234,7 @@ export interface ChatView {
   context?: ContextUse
   model?: string
   notice?: string
+  queued?: string[]
 }
 
 export interface LiveViewData {
