@@ -815,12 +815,18 @@ function otherEnter(e: KeyboardEvent) {
   white-space: pre-wrap;
 }
 
+/* 问答/权限卡片：内容超高时收缩并在卡内滚动（min-height:0 解除 flex 的
+   content 下限），不再溢出盖住下方工具条；下方还有工具条与输入框，
+   底部安全区留白交给它们，这里只留常规内边距。 */
 .prompt-card {
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   border-top: 1px solid var(--border);
   background: linear-gradient(0deg, rgba(26, 33, 45, 0.6), rgba(30, 38, 52, 0.42));
   -webkit-backdrop-filter: blur(24px) saturate(175%);
   backdrop-filter: blur(24px) saturate(175%);
-  padding: 12px 14px calc(12px + env(safe-area-inset-bottom));
+  padding: 12px 14px;
 }
 
 .prompt-option {
