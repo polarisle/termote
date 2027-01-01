@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { LiveSocket, fetchSessions, postAction } from './api'
-import type { LiveViewData, Session } from './types'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { LiveSocket, fetchSessions, fetchUpdate, postAction } from './api'
+import type { LiveViewData, Session, UpdateInfo } from './types'
 import SessionList from './components/SessionList.vue'
 import SessionView from './components/SessionView.vue'
+import UpdateModal from './components/UpdateModal.vue'
 
 const sessions = ref<Session[]>([])
 const running = ref(true)
@@ -14,8 +15,26 @@ const liveError = ref('')
 const connected = ref(false)
 const wide = ref(window.innerWidth >= 900)
 
+// 版本检查（服务端缓存 GitHub 请求，前端 10 分钟一查 + 页面可见即查）。
+const updateInfo = ref<UpdateInfo | null>(null)
+const showUpdate = ref(false)
+
 const live = new LiveSocket()
 let pollTimer: number | undefined
+let updateTimer: number | undefined
+
+async function refreshUpdate() {
+  try {
+    updateInfo.value = await fetchUpdate()
+  } catch {
+    /* 检查失败不影响主流程，下次轮询再试 */
+  }
+}
+
+// 版本号变化 = 更新重启完成，重查清掉"新版本"角标。
+watch(version, (v, old) => {
+  if (v && old && v !== old) void refreshUpdate()
+})
 
 const selected = computed(() => sessions.value.find((s) => s.id === selectedId.value) ?? null)
 const selectedView = computed(() =>
@@ -73,17 +92,23 @@ onMounted(() => {
   })
   setInterval(() => (connected.value = live.connected), 1000)
   void refreshSessions()
+  void refreshUpdate()
   pollTimer = window.setInterval(refreshSessions, 3000)
+  updateTimer = window.setInterval(refreshUpdate, 10 * 60 * 1000)
   document.addEventListener('visibilitychange', onVisible)
   window.addEventListener('resize', onResize)
 })
 
 function onVisible() {
-  if (document.visibilityState === 'visible') void refreshSessions()
+  if (document.visibilityState === 'visible') {
+    void refreshSessions()
+    void refreshUpdate()
+  }
 }
 
 onUnmounted(() => {
   if (pollTimer !== undefined) clearInterval(pollTimer)
+  if (updateTimer !== undefined) clearInterval(updateTimer)
   document.removeEventListener('visibilitychange', onVisible)
   window.removeEventListener('resize', onResize)
   live.stop()
@@ -111,6 +136,7 @@ onUnmounted(() => {
           </svg>
           <div class="topbar-title">
             Termote<span v-if="version" class="topbar-ver">{{ version }}</span>
+            <button v-if="updateInfo?.newer" class="ver-new" @click="showUpdate = true">新版本</button>
           </div>
           <button class="icon-btn" @click="postAction({ kind: 'new-window' })" title="新窗口">＋</button>
         </div>
@@ -120,5 +146,11 @@ onUnmounted(() => {
         <SessionView :session="selected" :sessions="sessions" :view="selectedView" @back="back" @switch="select" @cleared="onCleared" />
       </div>
     </div>
+    <UpdateModal
+      v-if="showUpdate && updateInfo && updateInfo.newer"
+      :info="updateInfo"
+      @close="showUpdate = false"
+      @applied="void refreshUpdate()"
+    />
   </div>
 </template>

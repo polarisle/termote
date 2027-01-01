@@ -1,9 +1,26 @@
 // 服务端 API 客户端：HTTP 接口 + live WebSocket（自动重连）。
-import type { Action, CustomCommand, Folder, InputSkill, LiveMessage, ScrollbackData, SessionList, Upload } from './types'
+import type { Action, CustomCommand, Folder, InputSkill, LiveMessage, ScrollbackData, SessionList, UpdateInfo, Upload } from './types'
 
 export async function fetchSessions(): Promise<SessionList> {
   const r = await fetch('/api/sessions')
   if (!r.ok) throw new Error(`sessions: ${r.status}`)
+  return r.json()
+}
+
+/** 检查更新：服务端查 GitHub Release（缓存 10 分钟，前端随便调）。 */
+export async function fetchUpdate(): Promise<UpdateInfo> {
+  const r = await fetch('/api/update')
+  if (!r.ok) throw new Error(`update: ${r.status}`)
+  return r.json()
+}
+
+/** 手动更新：下载校验替换二进制，服务端随后自行重启；返回新版本号。 */
+export async function applyUpdate(): Promise<{ applied: string }> {
+  const r = await fetch('/api/update/apply', { method: 'POST' })
+  if (!r.ok) {
+    const body = await r.json().catch(() => ({}))
+    throw new Error(body.error || `update apply: ${r.status}`)
+  }
   return r.json()
 }
 

@@ -25,6 +25,16 @@ export interface SessionList {
   version?: string
 }
 
+// /api/update：版本检查快照（GitHub Release，服务端缓存 10 分钟）。
+export interface UpdateInfo {
+  current: string
+  latest?: string
+  notes?: string // 发布说明（markdown）
+  url?: string
+  newer: boolean
+  error?: string
+}
+
 export interface Upload {
   uploadId: string
   name: string

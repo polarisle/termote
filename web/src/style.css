@@ -223,6 +223,24 @@ button {
   color: var(--text-dim);
 }
 
+/* 版本号右侧的"新版本"角标：有更新时出现，点击弹发布说明与手动更新 */
+.ver-new {
+  flex: none;
+  margin-left: 6px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--accent-dim);
+  color: #fff;
+  font-size: 10.5px;
+  line-height: 17px;
+  letter-spacing: 0.02em;
+  transition: background 0.15s ease;
+}
+
+.ver-new:active {
+  background: var(--accent);
+}
+
 .conn-dot {
   width: 7px;
   height: 7px;

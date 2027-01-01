@@ -12,6 +12,8 @@
 //	GET  /api/task-output     后台任务输出（限 claude 任务目录，末尾 32KB）
 //	GET  /api/custom-commands 自定义指令列表（全设备共享）
 //	PUT  /api/custom-commands 自定义指令全量覆写
+//	GET  /api/update          检查更新（GitHub Release，服务端缓存 10 分钟）
+//	POST /api/update/apply    手动更新：下载校验替换二进制并重启
 //	POST /api/upload          附件上传（~/.termote/attachments，一周自动清理）
 //	GET  /ws                  live 订阅（subscribe/unsubscribe + view 推送）
 //	GET  /                    静态资源（内嵌 web/dist，--web-dist 可换磁盘目录），SPA 回退到 index.html
@@ -32,6 +34,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -42,6 +45,7 @@ import (
 	"termote/internal/live"
 	"termote/internal/plugin"
 	"termote/internal/termstyle"
+	"termote/internal/update"
 )
 
 type Server struct {
@@ -51,14 +55,18 @@ type Server struct {
 	hub       *live.Hub
 	attention *Attention
 	commands  *CustomCommands
-	log       *slog.Logger
-	static    fs.FS
+	// updates 检查 GitHub Release 的新版本（缓存），手动更新接口用。
+	updates *update.Checker
+	log     *slog.Logger
+	static  fs.FS
 	// version 是构建时 ldflags 注入的版本串（git describe / 发版 tag）。
 	version string
+	// updating 防止两个 apply 并发（下载替换不可重入）。
+	updating atomic.Bool
 }
 
-func New(api *itermapi.Client, plugins *plugin.Registry, sessions *SessionCache, hub *live.Hub, attention *Attention, commands *CustomCommands, log *slog.Logger, static fs.FS, version string) *Server {
-	return &Server{api: api, plugins: plugins, sessions: sessions, hub: hub, attention: attention, commands: commands, log: log, static: static, version: version}
+func New(api *itermapi.Client, plugins *plugin.Registry, sessions *SessionCache, hub *live.Hub, attention *Attention, commands *CustomCommands, updates *update.Checker, log *slog.Logger, static fs.FS, version string) *Server {
+	return &Server{api: api, plugins: plugins, sessions: sessions, hub: hub, attention: attention, commands: commands, updates: updates, log: log, static: static, version: version}
 }
 
 func (s *Server) Handler() http.Handler {
@@ -74,6 +82,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/task-output", s.handleTaskOutput)
 	mux.HandleFunc("GET /api/custom-commands", s.handleCustomCommandsGet)
 	mux.HandleFunc("PUT /api/custom-commands", s.handleCustomCommandsPut)
+	mux.HandleFunc("GET /api/update", s.handleUpdateCheck)
+	mux.HandleFunc("POST /api/update/apply", s.handleUpdateApply)
 	mux.HandleFunc("POST /api/upload", s.handleUpload)
 	mux.HandleFunc("GET /ws", s.handleWS)
 	mux.HandleFunc("/", s.handleStatic)

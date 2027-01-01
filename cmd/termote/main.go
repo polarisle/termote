@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -27,6 +28,7 @@ import (
 	"termote/internal/plugin/claude"
 	"termote/internal/plugin/shell"
 	"termote/internal/server"
+	"termote/internal/update"
 	"termote/web"
 )
 
@@ -92,14 +94,20 @@ func main() {
 	if *webDist != "" {
 		static = os.DirFS(*webDist)
 	}
-	srv := server.New(api, plugins, sessions, hub, attention, commands, log, static, version)
+	updates := update.New(version, log)
+	srv := server.New(api, plugins, sessions, hub, attention, commands, updates, log, static, version)
 
 	sessions.Start(ctx)
 
 	httpSrv := &http.Server{Addr: *addr, Handler: srv.Handler()}
+	ln, err := listenRetry(ctx, *addr)
+	if err != nil {
+		log.Error("listen failed", "addr", *addr, "error", err)
+		os.Exit(1)
+	}
 	go func() {
 		log.Info("termote listening", "addr", *addr)
-		if err := httpSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		if err := httpSrv.Serve(ln); err != nil && err != http.ErrServerClosed {
 			log.Error("http server failed", "error", err)
 			stop()
 		}
@@ -109,4 +117,24 @@ func main() {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	_ = httpSrv.Shutdown(shutdownCtx)
+}
+
+// listenRetry 绑定监听地址，端口被占时重试到超时：自更新重启的窗口期
+// 新进程可能先于旧进程退出拉起，端口要等旧进程释放（launchd 拉起同理）。
+func listenRetry(ctx context.Context, addr string) (net.Listener, error) {
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		ln, err := net.Listen("tcp", addr)
+		if err == nil {
+			return ln, nil
+		}
+		if time.Now().After(deadline) {
+			return nil, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(300 * time.Millisecond):
+		}
+	}
 }
